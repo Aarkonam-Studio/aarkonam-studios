@@ -8,6 +8,26 @@ export default function AdminProtectedRoute({ children, requiredPermission = 'vi
   const { user, isAuthenticated, can, logout } = useAdminAuth();
   const { navigate, currentPath } = useRouter();
 
+  // Enforce search engine exclusion on administrative routes
+  useEffect(() => {
+    let metaTag = document.querySelector('meta[name="robots"]');
+    const originalContent = metaTag ? metaTag.getAttribute('content') : null;
+    if (!metaTag) {
+      metaTag = document.createElement('meta');
+      metaTag.name = 'robots';
+      document.head.appendChild(metaTag);
+    }
+    metaTag.setAttribute('content', 'noindex, nofollow, noarchive, nosnippet');
+
+    return () => {
+      if (originalContent) {
+        metaTag.setAttribute('content', originalContent);
+      } else {
+        metaTag.setAttribute('content', 'index, follow');
+      }
+    };
+  }, []);
+
   useEffect(() => {
     if (!isAuthenticated) {
       navigate('/admin/login');

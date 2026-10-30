@@ -76,6 +76,7 @@ The contact dispatch pipeline operates on a high-reliability, two-tier architect
 | `{{budget_range}}`| String | Budget scope |
 | `{{message}}` | String | Transmission brief or proposal text |
 | `{{reference_id}}`| String | Unique studio dispatch ID (e.g., `ARK-TR-A1B2C3`) |
+| `{{unsubscribe_notice}}`| String | Statutory CAN-SPAM / GDPR opt-out and privacy instructions |
 | `{{timestamp}}` | String | Formatted registration timestamp |
 | `{{client_origin}}`| String | Origin URL / domain where inquiry originated |
 

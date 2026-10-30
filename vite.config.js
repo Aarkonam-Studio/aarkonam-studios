@@ -40,7 +40,12 @@ export default defineConfig(({ mode }) => {
       host: true, // Listen on all local addresses so the user can easily reach it
       port: 5173,
       cors: {
-        origin: true,
+        origin: [
+          /^http:\/\/localhost:\d+$/,
+          /^http:\/\/127\.0\.0\.1:\d+$/,
+          'https://aarkonamstudios.com',
+          'https://www.aarkonamstudios.com'
+        ],
         methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
         allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
       },
@@ -50,7 +55,15 @@ export default defineConfig(({ mode }) => {
     preview: {
       host: true,
       port: 5173,
-      cors: true,
+      cors: {
+        origin: [
+          'https://aarkonamstudios.com',
+          'https://www.aarkonamstudios.com',
+          /^http:\/\/localhost:\d+$/
+        ],
+        methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+      },
       headers: getSecurityHeaders(false)
     },
 

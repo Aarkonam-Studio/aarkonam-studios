@@ -13,6 +13,26 @@ export default function AdminLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
 
+  // Enforce search engine exclusion on login terminal
+  useEffect(() => {
+    let metaTag = document.querySelector('meta[name="robots"]');
+    const originalContent = metaTag ? metaTag.getAttribute('content') : null;
+    if (!metaTag) {
+      metaTag = document.createElement('meta');
+      metaTag.name = 'robots';
+      document.head.appendChild(metaTag);
+    }
+    metaTag.setAttribute('content', 'noindex, nofollow, noarchive, nosnippet');
+
+    return () => {
+      if (originalContent) {
+        metaTag.setAttribute('content', originalContent);
+      } else {
+        metaTag.setAttribute('content', 'index, follow');
+      }
+    };
+  }, []);
+
   // If already authenticated, redirect to /admin
   useEffect(() => {
     if (isAuthenticated) {

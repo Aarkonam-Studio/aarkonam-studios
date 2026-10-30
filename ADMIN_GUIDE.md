@@ -18,7 +18,10 @@
 
 Four pre-configured operator roles are provisioned for development and security testing:
 
-| Operator Name | Email (Credential) | Clearance Rank | Passkey Hash | Authorized Capabilities |
+> [!IMPORTANT]
+> **PRODUCTION SECURITY MANDATE**: The passkeys below are pre-configured baseline credentials for initial onboarding and local verification. For public production deployments, rotate passkeys immediately or delegate authentication to Firebase Authentication / your enterprise Identity Provider (IdP). Never commit live production passkeys into public version control.
+
+| Operator Name | Email (Credential) | Clearance Rank | Initial Passkey | Authorized Capabilities |
 | :--- | :--- | :--- | :--- | :--- |
 | **Safin Mulani** | `director@aarkonam.internal` | **Owner** | `ark-noir-director-2026` | Full governance: RBAC accounts, audit purge, security directives, all content & inquiries. |
 | **Mohd Sumair** | `cto@aarkonam.internal` | **Admin** | `ark-noir-systems-2026` | Systems, publishing, incoming confidential inquiries, SEO, contact directives, media. |
