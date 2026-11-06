@@ -5,9 +5,10 @@ import SectionHeader from '../components/SectionHeader';
 import ProjectCard from '../components/ProjectCard';
 import { projectCategories } from '../data/projects';
 import { store, subscribeToStore } from '../services/storeService';
-import { Link } from '../context/RouterContext';
+import { Link, useRouter } from '../context/RouterContext';
 
 export default function Projects() {
+  const { navigate } = useRouter();
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [projects, setProjects] = useState(() => store.getPublishedProjects());
 
@@ -18,7 +19,7 @@ export default function Projects() {
     return () => unsub();
   }, []);
 
-  // Real functional filtering
+  // Filter projects by active category tab
   const filteredProjects = useMemo(() => {
     if (activeCategory === 'ALL') return projects;
     return projects.filter((p) => p.category === activeCategory);
@@ -43,49 +44,61 @@ export default function Projects() {
 
           {/* Featured Technology Showcase */}
           {featuredProject && (
-            <section className="featured-project-panel" aria-labelledby="featured-project-heading">
-              <div className="featured-project-backdrop">
-                <img
-                  src={featuredProject.image}
-                  alt={featuredProject.title}
-                  className="featured-project-bg-img"
-                />
-                <div className="featured-project-scrim" />
-              </div>
-
+            <section className="featured-project-panel text-focused-spotlight" aria-labelledby="featured-project-heading">
               <div className="featured-project-body">
                 <div className="panel-badge-row">
                   <span className="hud-tag gold">{featuredProject.category}</span>
                   <span className="hud-tag active">{featuredProject.status}</span>
+                  {featuredProject.metric && (
+                    <span className="hud-tag metric-badge">{featuredProject.metric}</span>
+                  )}
                 </div>
 
                 <div className="panel-scope hud-font">{featuredProject.scope}</div>
                 <h2 id="featured-project-heading" className="featured-project-title">
                   {featuredProject.title}
                 </h2>
-                <p className="featured-project-lead">{featuredProject.description}</p>
+                <p className="featured-project-lead">
+                  {featuredProject.shortDescription || featuredProject.description}
+                </p>
 
                 <div className="featured-project-spec-grid">
-                  <div className="spec-item">
-                    <span className="spec-label hud-font">BENCHMARK PERFORMANCE</span>
-                    <span className="spec-value emerald-accent hud-font">{featuredProject.metric}</span>
-                  </div>
-                  <div className="spec-item">
-                    <span className="spec-label hud-font">CORE ARCHITECTURE</span>
-                    <span className="spec-value">{featuredProject.techStack?.join(' · ')}</span>
-                  </div>
+                  {featuredProject.metric && (
+                    <div className="spec-item">
+                      <span className="spec-label hud-font">BENCHMARK PERFORMANCE</span>
+                      <span className="spec-value emerald-accent hud-font">{featuredProject.metric}</span>
+                    </div>
+                  )}
+                  {featuredProject.technologies && featuredProject.technologies.length > 0 && (
+                    <div className="spec-item">
+                      <span className="spec-label hud-font">CORE ARCHITECTURE</span>
+                      <span className="spec-value">{featuredProject.technologies.join(' · ')}</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="featured-project-features">
-                  <h4 className="hud-font features-subheading">CAPABILITY DISCLOSURE</h4>
-                  <ul className="capability-list">
-                    {featuredProject.features?.map((feat, idx) => (
-                      <li key={idx}>
-                        <span className="cap-mark">◆</span>
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="featured-project-actions" style={{ marginTop: '2rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                  {featuredProject.category === 'Web Development' && featuredProject.externalUrl ? (
+                    <a
+                      href={featuredProject.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-primary"
+                    >
+                      VISIT LIVE PLATFORM ↗
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => navigate(`/projects/${featuredProject.slug || featuredProject.id}`)}
+                    >
+                      INSPECT ARCHITECTURE <span>›</span>
+                    </button>
+                  )}
+                  <Link to="/contact" className="btn-secondary">
+                    PARTNER ON APPLIED SYSTEMS
+                  </Link>
                 </div>
               </div>
             </section>
@@ -111,7 +124,7 @@ export default function Projects() {
           </div>
 
           {/* Filtered Project Cards Grid */}
-          <div className="projects-grid">
+          <div className="projects-grid text-focused-grid">
             {filteredProjects.map((project) => (
               <ProjectCard key={project.id} project={project} />
             ))}
@@ -129,7 +142,7 @@ export default function Projects() {
               <div className="hud-font cta-eyebrow">TECHNOLOGY LICENSING & INQUIRIES</div>
               <h3 className="cta-heading">PARTNER ON APPLIED SYSTEMS</h3>
               <p className="cta-desc">
-                Interested in licensing our rendering pipelines, integrating autonomous AI behavioral frameworks, or collaborating on custom simulation software?
+                Interested in licensing our rendering pipelines, integrating autonomous AI behavioral frameworks, or collaborating on custom web and simulation software?
               </p>
             </div>
             <Link to="/contact" className="btn-primary">

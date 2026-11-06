@@ -4,7 +4,7 @@
 
 .featured-project-panel {
   position: relative;
-  background: var(--surface-panel);
+  background: linear-gradient(180deg, rgba(7, 18, 15, 0.95) 0%, rgba(5, 7, 6, 0.98) 100%);
   border: 1px solid var(--border-emerald);
   border-radius: 2px;
   overflow: hidden;

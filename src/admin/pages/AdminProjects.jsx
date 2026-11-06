@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { store, subscribeToStore } from '../../services/storeService';
-import ProjectCard from '../../components/ProjectCard';
+import { store, subscribeToStore, isValidHttpUrl } from '../../services/storeService';
+import { useRouter } from '../../context/RouterContext';
 
 export default function AdminProjects() {
   const { can } = useAdminAuth();
+  const { navigate } = useRouter();
 
   const [projects, setProjects] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('ALL');
-  const [previewProject, setPreviewProject] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [toast, setToast] = useState('');
@@ -33,7 +33,8 @@ export default function AdminProjects() {
   const filteredProjects = projects.filter((p) => {
     const matchesSearch =
       p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.description.toLowerCase().includes(searchTerm.toLowerCase());
+      p.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (p.slug && p.slug.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesCategory = filterCategory === 'ALL' || p.category === filterCategory;
     return matchesSearch && matchesCategory;
   });
@@ -50,19 +51,36 @@ export default function AdminProjects() {
     if (!can('edit_content')) return;
 
     if (!editingProject.title?.trim() || !editingProject.id?.trim()) {
-      alert('Title and ID are required.');
+      alert('Project Title and Identifier are required.');
       return;
     }
 
-    // Parse tech stack comma string if needed
-    let techStack = editingProject.techStack || [];
-    if (typeof techStack === 'string') {
-      techStack = techStack.split(',').map((s) => s.trim()).filter(Boolean);
+    if (editingProject.externalUrl && !isValidHttpUrl(editingProject.externalUrl)) {
+      alert('Please enter a valid HTTP or HTTPS URL (e.g. https://aarkonamstudios.com).');
+      return;
     }
 
     const payload = {
       ...editingProject,
-      techStack
+      slug: (editingProject.slug || editingProject.id).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-'),
+      technologies: Array.isArray(editingProject.technologies)
+        ? editingProject.technologies
+        : (editingProject.technologiesText || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+      features: Array.isArray(editingProject.features)
+        ? editingProject.features
+        : (editingProject.featuresText || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean),
+      gallery: Array.isArray(editingProject.gallery)
+        ? editingProject.gallery
+        : (editingProject.galleryText || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
     };
 
     store.saveProject(payload);
@@ -73,17 +91,54 @@ export default function AdminProjects() {
   const confirmDelete = () => {
     if (!can('delete_content') || !deleteCandidate) return;
     store.deleteProject(deleteCandidate.id);
-    showToast(`Project "${deleteCandidate.title}" purged.`);
+    showToast(`Project "${deleteCandidate.title}" permanently removed.`);
     setDeleteCandidate(null);
+  };
+
+  const openNewForm = () => {
+    const newId = `proj-${Date.now()}`;
+    setEditingProject({
+      id: newId,
+      slug: newId,
+      title: '',
+      shortDescription: '',
+      fullDescription: '',
+      category: 'Web Development',
+      status: 'In Active Development',
+      scope: 'Applied Research',
+      metric: 'Sub-4ms Execution',
+      problemSolved: '',
+      detailedContent: '',
+      technologiesText: 'React 19, Vite, TypeScript, WebGL',
+      technologies: ['React 19', 'Vite', 'TypeScript', 'WebGL'],
+      externalUrl: '',
+      featuresText: 'High-throughput procedural generation\nHardware-accelerated compute shaders',
+      features: ['High-throughput procedural generation', 'Hardware-accelerated compute shaders'],
+      galleryText: '/images/home-background.png',
+      gallery: ['/images/home-background.png'],
+      image: '/images/home-background.png',
+      published: false,
+      featured: false
+    });
+  };
+
+  const openEditForm = (project) => {
+    setEditingProject({
+      ...project,
+      slug: project.slug || project.id,
+      technologiesText: (project.technologies || project.techStack || []).join(', '),
+      featuresText: (project.features || []).join('\n'),
+      galleryText: (project.gallery || []).join(', ')
+    });
   };
 
   return (
     <AdminLayout currentModule="projects" moduleName="PROJECTS MANAGEMENT">
       <div className="admin-page-header">
         <div className="admin-page-title-group">
-          <h1>APPLIED SYSTEMS & RESEARCH</h1>
+          <h1>APPLIED SYSTEMS & WEB PORTFOLIO</h1>
           <p className="admin-page-subtitle">
-            Manage real-time world engines, autonomous AI behavioral architectures, and shader tools.
+            Configure internal architectures, autonomous agent heuristics, Web Development portfolio links, and technical specifications.
           </p>
         </div>
 
@@ -92,23 +147,9 @@ export default function AdminProjects() {
             <button
               type="button"
               className="btn-primary"
-              onClick={() =>
-                setEditingProject({
-                  id: `proj-${Date.now()}`,
-                  title: '',
-                  category: 'Web Development',
-                  status: 'In Active Development',
-                  scope: 'Core Technology Research',
-                  metric: '60 FPS Target',
-                  image: '/images/game-neo-aarkonam-dusk.jpg',
-                  description: '',
-                  techStack: ['WebGPU', 'C++', 'Vulkan'],
-                  features: ['Procedural generation', 'Real-time simulation'],
-                  published: true
-                })
-              }
+              onClick={openNewForm}
             >
-              + REGISTER PROJECT
+              + NEW SYSTEM
             </button>
           </div>
         )}
@@ -123,109 +164,124 @@ export default function AdminProjects() {
       {/* Toolbar */}
       <div className="admin-table-container">
         <div className="table-toolbar">
-          <input
-            type="text"
-            placeholder="Search projects..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="table-search-input"
-          />
+          <div className="search-input-wrapper">
+            <input
+              type="text"
+              placeholder="Search by title, category, or slug..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="admin-search-input"
+            />
+          </div>
 
-          <select
-            value={filterCategory}
-            onChange={(e) => setFilterCategory(e.target.value)}
-            className="table-filter-select"
-          >
-            <option value="ALL">ALL CATEGORIES</option>
-            <option value="Web Development">Web Development</option>
-            <option value="AI / AUTOMATION">AI / AUTOMATION</option>
-            <option value="SYSTEMS & SOFTWARE">SYSTEMS & SOFTWARE</option>
-          </select>
+          <div className="filter-button-group">
+            {['ALL', 'Web Development', 'AI / AUTOMATION', 'SYSTEMS & SOFTWARE'].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                className={`filter-btn ${filterCategory === cat ? 'active' : ''}`}
+                onClick={() => setFilterCategory(cat)}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
         </div>
 
+        {/* Projects Table */}
         <table className="admin-table">
           <thead>
             <tr>
-              <th>PROJECT TITLE</th>
+              <th>SYSTEM TITLE & SLUG</th>
               <th>CATEGORY</th>
-              <th>BENCHMARK METRIC</th>
               <th>STATUS</th>
-              <th>ACTIONS</th>
+              <th>EXTERNAL PORTAL / WEBSITE</th>
+              <th>VISIBILITY</th>
+              <th style={{ textAlign: 'right' }}>OPERATIONS</th>
             </tr>
           </thead>
           <tbody>
             {filteredProjects.length === 0 ? (
               <tr>
-                <td colSpan="5" style={{ textAlign: 'center', color: 'var(--muted-text)', padding: '3rem' }}>
-                  No projects matching filter criteria.
+                <td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: 'var(--muted-text)' }}>
+                  No system records match the specified query.
                 </td>
               </tr>
             ) : (
-              filteredProjects.map((proj) => (
-                <tr key={proj.id}>
+              filteredProjects.map((p) => (
+                <tr key={p.id}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <img
-                        src={proj.image}
-                        alt=""
-                        style={{ width: '48px', height: '32px', objectFit: 'cover', borderRadius: '2px' }}
-                      />
-                      <div>
-                        <strong style={{ color: 'var(--text-primary)', display: 'block' }}>{proj.title}</strong>
-                        <small className="hud-font" style={{ color: 'var(--muted-text)', fontSize: '0.625rem' }}>
-                          ID: {proj.id}
-                        </small>
-                      </div>
-                    </div>
+                    <strong style={{ color: 'var(--text-primary)', display: 'block' }}>{p.title}</strong>
+                    <code style={{ fontSize: '0.6875rem', color: 'var(--antique-gold)' }}>/projects/{p.slug || p.id}</code>
                   </td>
                   <td>
-                    <span className="hud-tag gold">{proj.category}</span>
-                  </td>
-                  <td className="hud-font emerald-accent" style={{ fontSize: '0.75rem' }}>
-                    {proj.metric || 'N/A'}
+                    <span className="hud-tag gold">{p.category}</span>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className={`hud-tag ${proj.published !== false ? 'active' : 'gold'}`}
-                      style={{ cursor: can('publish_content') ? 'pointer' : 'default' }}
-                      onClick={() => handleTogglePublish(proj)}
-                    >
-                      {proj.published !== false ? '● PUBLISHED' : '○ DRAFT'}
-                    </button>
+                    <span className="hud-tag active">{p.status}</span>
                   </td>
                   <td>
-                    <div className="table-actions-cell">
+                    {p.externalUrl ? (
+                      <a
+                        href={p.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="external-link-preview"
+                        title={p.externalUrl}
+                      >
+                        {p.externalUrl.replace(/^https?:\/\//, '').slice(0, 24)}... ↗
+                      </a>
+                    ) : (
+                      <span style={{ color: 'var(--muted-text)', fontSize: '0.75rem' }}>None configured</span>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`status-pill ${p.published !== false ? 'pill-active' : 'pill-inactive'}`}>
+                      {p.published !== false ? 'PUBLISHED' : 'DRAFT'}
+                    </span>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <div style={{ display: 'inline-flex', gap: '8px' }}>
                       <button
                         type="button"
-                        className="btn-action-icon"
-                        onClick={() => setPreviewProject(proj)}
+                        className="btn-action-view"
+                        onClick={() => {
+                          if (p.category === 'Web Development' && isValidHttpUrl(p.externalUrl)) {
+                            window.open(p.externalUrl, '_blank', 'noopener,noreferrer');
+                          } else {
+                            navigate(`/projects/${p.slug || p.id}`);
+                          }
+                        }}
+                        title={p.category === 'Web Development' ? 'Open Live External Website' : 'View System Detail Page'}
                       >
-                        PREVIEW
+                        {p.category === 'Web Development' ? 'SITE ↗' : 'VIEW ↗'}
                       </button>
-
                       {can('edit_content') && (
                         <button
                           type="button"
-                          className="btn-action-icon"
-                          onClick={() =>
-                            setEditingProject({
-                              ...proj,
-                              techStack: Array.isArray(proj.techStack) ? proj.techStack.join(', ') : proj.techStack
-                            })
-                          }
+                          className="btn-action-edit"
+                          onClick={() => openEditForm(p)}
                         >
                           EDIT
                         </button>
                       )}
-
+                      {can('publish_content') && (
+                        <button
+                          type="button"
+                          className="btn-action-edit"
+                          style={{ color: 'var(--antique-gold)', borderColor: 'var(--antique-gold)' }}
+                          onClick={() => handleTogglePublish(p)}
+                        >
+                          {p.published !== false ? 'UNPUBLISH' : 'PUBLISH'}
+                        </button>
+                      )}
                       {can('delete_content') && (
                         <button
                           type="button"
-                          className="btn-action-icon btn-action-danger"
-                          onClick={() => setDeleteCandidate(proj)}
+                          className="btn-action-delete"
+                          onClick={() => setDeleteCandidate(p)}
                         >
-                          DELETE
+                          ✕
                         </button>
                       )}
                     </div>
@@ -240,10 +296,10 @@ export default function AdminProjects() {
       {/* Edit Form Modal */}
       {editingProject && (
         <div className="admin-modal-overlay" onClick={() => setEditingProject(null)}>
-          <div className="admin-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="admin-modal-box" style={{ maxWidth: '780px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header-row">
               <h3 className="hud-font" style={{ color: 'var(--text-primary)', fontSize: '1.125rem' }}>
-                EDIT PROJECT: {editingProject.title || 'NEW SYSTEM'}
+                {editingProject.id ? `EDIT SYSTEM: ${editingProject.title || 'NEW SYSTEM'}` : 'REGISTER NEW SYSTEM'}
               </h3>
               <button
                 type="button"
@@ -264,6 +320,7 @@ export default function AdminProjects() {
                     value={editingProject.title}
                     onChange={(e) => setEditingProject({ ...editingProject, title: e.target.value })}
                     className="form-input"
+                    placeholder="Aarkonam Noir Creative Portal"
                   />
                 </div>
 
@@ -272,9 +329,10 @@ export default function AdminProjects() {
                   <input
                     type="text"
                     required
-                    value={editingProject.id}
-                    onChange={(e) => setEditingProject({ ...editingProject, id: e.target.value })}
+                    value={editingProject.slug || editingProject.id}
+                    onChange={(e) => setEditingProject({ ...editingProject, slug: e.target.value, id: e.target.value })}
                     className="form-input"
+                    placeholder="aarkonam-noir-portal"
                   />
                 </div>
 
@@ -285,10 +343,32 @@ export default function AdminProjects() {
                     onChange={(e) => setEditingProject({ ...editingProject, category: e.target.value })}
                     className="form-select"
                   >
-                    <option value="Web Development">Web Development</option>
+                    <option value="Web Development">Web Development (Opens External Website)</option>
                     <option value="AI / AUTOMATION">AI / AUTOMATION</option>
                     <option value="SYSTEMS & SOFTWARE">SYSTEMS & SOFTWARE</option>
                   </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label hud-font">DEVELOPMENT STATUS</label>
+                  <input
+                    type="text"
+                    value={editingProject.status || ''}
+                    onChange={(e) => setEditingProject({ ...editingProject, status: e.target.value })}
+                    className="form-input"
+                    placeholder="Production Ready"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label hud-font">EXTERNAL WEBSITE / REPOSITORY URL</label>
+                  <input
+                    type="url"
+                    value={editingProject.externalUrl || ''}
+                    onChange={(e) => setEditingProject({ ...editingProject, externalUrl: e.target.value })}
+                    className="form-input"
+                    placeholder="https://aarkonamstudios.com"
+                  />
                 </div>
 
                 <div className="form-group">
@@ -298,33 +378,78 @@ export default function AdminProjects() {
                     value={editingProject.metric || ''}
                     onChange={(e) => setEditingProject({ ...editingProject, metric: e.target.value })}
                     className="form-input"
-                    placeholder="e.g. 1.2M Concurrent Vectors"
-                  />
-                </div>
-
-                <div className="form-group full-width">
-                  <label className="form-label hud-font">TECH STACK (COMMA SEPARATED)</label>
-                  <input
-                    type="text"
-                    value={editingProject.techStack || ''}
-                    onChange={(e) => setEditingProject({ ...editingProject, techStack: e.target.value })}
-                    className="form-input"
-                    placeholder="WebGPU, Vulkan, C++, Compute Shaders"
+                    placeholder="100/100 Lighthouse Performance"
                   />
                 </div>
               </div>
 
               <div className="form-group" style={{ marginBottom: '1.25rem' }}>
-                <label className="form-label hud-font">TECHNICAL DESCRIPTION</label>
-                <textarea
-                  rows="4"
-                  value={editingProject.description || ''}
-                  onChange={(e) => setEditingProject({ ...editingProject, description: e.target.value })}
-                  className="form-textarea"
+                <label className="form-label hud-font">TECHNOLOGIES USED (COMMA-SEPARATED)</label>
+                <input
+                  type="text"
+                  value={editingProject.technologiesText || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, technologiesText: e.target.value })}
+                  className="form-input"
+                  placeholder="React 19, Vite, Firebase, Web Cryptography, CSS3 Shaders"
                 />
               </div>
 
-              <div className="form-group" style={{ marginBottom: '1.5rem' }}>
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">SHORT DESCRIPTION (FOR CARDS & SUMMARY)</label>
+                <textarea
+                  rows="2"
+                  value={editingProject.shortDescription || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, shortDescription: e.target.value })}
+                  className="form-textarea"
+                  placeholder="Concise summary for public card display..."
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">FULL DESCRIPTION (FOR DEDICATED DETAIL PAGE)</label>
+                <textarea
+                  rows="4"
+                  value={editingProject.fullDescription || editingProject.description || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, fullDescription: e.target.value })}
+                  className="form-textarea"
+                  placeholder="Comprehensive technical architecture and background overview..."
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">PROBLEM BEING SOLVED</label>
+                <textarea
+                  rows="3"
+                  value={editingProject.problemSolved || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, problemSolved: e.target.value })}
+                  className="form-textarea"
+                  placeholder="Specific engineering bottlenecks or industry problems addressed..."
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">KEY FEATURES & CAPABILITIES (ONE PER LINE)</label>
+                <textarea
+                  rows="3"
+                  value={editingProject.featuresText || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, featuresText: e.target.value })}
+                  className="form-textarea"
+                  placeholder="Zero-dependency custom client routing\n256-bit salted cryptographic operator enclave\nStrict Content-Security-Policy enforcement"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">GALLERY & DEMO MEDIA PATHS (COMMA-SEPARATED)</label>
+                <input
+                  type="text"
+                  value={editingProject.galleryText || ''}
+                  onChange={(e) => setEditingProject({ ...editingProject, galleryText: e.target.value })}
+                  className="form-input"
+                  placeholder="/images/home-background.png, /images/studio-grand-archive.png"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.5rem', display: 'flex', gap: '2rem' }}>
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
@@ -334,6 +459,17 @@ export default function AdminProjects() {
                   />
                   <span className="checkbox-custom" />
                   <span className="checkbox-text">Publish publicly in Projects catalog</span>
+                </label>
+
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingProject.featured)}
+                    onChange={(e) => setEditingProject({ ...editingProject, featured: e.target.checked })}
+                    className="form-checkbox"
+                  />
+                  <span className="checkbox-custom" />
+                  <span className="checkbox-text">Feature as spotlight system</span>
                 </label>
               </div>
 
@@ -362,7 +498,7 @@ export default function AdminProjects() {
               CONFIRM SYSTEM PURGE
             </h3>
             <p style={{ color: 'var(--silver)', marginBottom: '1.5rem', lineHeight: '1.6' }}>
-              Permanently delete <strong>"{deleteCandidate.title}"</strong>?
+              Permanently delete <strong>"{deleteCandidate.title}"</strong>? This will remove the framework from the public catalog.
             </p>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
               <button
@@ -378,22 +514,9 @@ export default function AdminProjects() {
                 style={{ background: '#ef4444', borderColor: '#ef4444' }}
                 onClick={confirmDelete}
               >
-                PURGE
+                DELETE SYSTEM
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Preview Modal */}
-      {previewProject && (
-        <div className="admin-modal-overlay" onClick={() => setPreviewProject(null)}>
-          <div className="admin-modal-box" style={{ maxWidth: '580px', padding: '1rem' }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 1rem' }}>
-              <span className="hud-font gold-accent">CARD PREVIEW</span>
-              <button className="modal-close-x" onClick={() => setPreviewProject(null)}>✕</button>
-            </div>
-            <ProjectCard project={previewProject} />
           </div>
         </div>
       )}

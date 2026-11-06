@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { store, subscribeToStore } from '../../services/storeService';
+import { ADMIN_BASE_PATH, adminRoute, ADMIN_NAV_MODULES } from '../../config/adminConfig';
 import '../styles/admin.css';
 
 export default function AdminLayout({ children, currentModule = 'dashboard', moduleName = 'DASHBOARD' }) {
@@ -11,10 +12,10 @@ export default function AdminLayout({ children, currentModule = 'dashboard', mod
   const [clockTime, setClockTime] = useState('--:--');
   const [newEnquiryCount, setNewEnquiryCount] = useState(0);
 
-  // Guard: if not authenticated, redirect to login
+  // Guard: if not authenticated, redirect to login terminal
   useEffect(() => {
     if (!isAuthenticated) {
-      navigate('/admin/login');
+      navigate(adminRoute('/login'));
     }
   }, [isAuthenticated, navigate]);
 
@@ -43,26 +44,41 @@ export default function AdminLayout({ children, currentModule = 'dashboard', mod
     };
   }, []);
 
-  const navItems = [
-    { id: 'dashboard', label: '00 // DASHBOARD', path: '/admin', permission: 'view_dashboard' },
-    { id: 'games', label: '01 // GAMES', path: '/admin/games', permission: 'view_content' },
-    { id: 'projects', label: '02 // PROJECTS', path: '/admin/projects', permission: 'view_content' },
-    { id: 'homepage', label: '03 // HOMEPAGE', path: '/admin/homepage', permission: 'view_content' },
-    { id: 'team', label: '04 // TEAM', path: '/admin/team', permission: 'view_content' },
-    { id: 'enquiries', label: '05 // ENQUIRIES', path: '/admin/enquiries', permission: 'manage_enquiries', badge: newEnquiryCount },
-    { id: 'media', label: '06 // MEDIA LIBRARY', path: '/admin/media', permission: 'view_content' },
-    { id: 'contact', label: '07 // CONTACT INFO', path: '/admin/contact', permission: 'manage_contact' },
-    { id: 'seo', label: '08 // SEO DIRECTIVES', path: '/admin/seo', permission: 'manage_seo' },
-    { id: 'announcements', label: '09 // ANNOUNCEMENTS', path: '/admin/announcements', permission: 'manage_announcements' },
-    { id: 'users', label: '10 // ACCESS & ROLES', path: '/admin/users', permission: 'manage_users' },
-    { id: 'settings', label: '11 // SYSTEM CORE', path: '/admin/settings', permission: 'view_dashboard' }
-  ];
+  const navItems = ADMIN_NAV_MODULES.map((mod) => ({
+    ...mod,
+    badge: mod.id === 'enquiries' ? newEnquiryCount : undefined
+  }));
 
   if (!isAuthenticated) return null;
 
   return (
     <div className="admin-viewport">
-      {/* Sidebar Overlay for mobile */}
+      {/* Mobile/Tablet Desktop-Only Advisory Enclave (Phase 4 Specification) */}
+      <div className="admin-mobile-notice-overlay" aria-live="polite">
+        <div className="admin-mobile-notice-card">
+          <div className="terminal-hud-icon">🖥</div>
+          <div className="hud-badge gold-accent">DESKTOP WORKSTATION REQUIRED</div>
+          <h2 className="notice-title hud-font">ADMIN CONTROL CENTER</h2>
+          <p className="notice-lead">
+            The Aarkonam Administrative Control Center is engineered exclusively for desktop and high-resolution terminal workstations.
+          </p>
+          <p className="notice-detail">
+            Data visualization pipelines, encrypted security audit streams, and asset authoring suites are restricted on mobile viewports to prevent operational corruption.
+          </p>
+          <div className="notice-actions">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => navigate('/')}
+            >
+              RETURN TO PUBLIC PORTAL ↗
+            </button>
+          </div>
+          <span className="notice-tagline hud-font">AARKONAM STUDIOS // OPERATIONAL SECURITY PROTOCOL</span>
+        </div>
+      </div>
+
+      {/* Sidebar Overlay for mobile drawers */}
       {sidebarOpen && (
         <div
           className="mobile-drawer-overlay drawer-visible"
@@ -91,7 +107,10 @@ export default function AdminLayout({ children, currentModule = 'dashboard', mod
             const hasAccess = can(item.permission);
             if (!hasAccess && item.permission === 'manage_users') return null;
 
-            const isActive = currentPath === item.path || (item.path !== '/admin' && currentPath.startsWith(item.path));
+            const isActive =
+              currentPath === item.path ||
+              (item.path !== ADMIN_BASE_PATH && currentPath.startsWith(item.path));
+
             return (
               <button
                 key={item.id}

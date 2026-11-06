@@ -5,7 +5,9 @@ User-agent: *
 Allow: /
 Allow: /studio
 Allow: /games
+Allow: /games/*
 Allow: /projects
+Allow: /projects/*
 Allow: /team
 Allow: /contact
 Allow: /privacy
@@ -17,12 +19,17 @@ Allow: /refund
 Disallow: /admin
 Disallow: /admin/
 Disallow: /admin/*
+Disallow: /control-center
+Disallow: /control-center/
+Disallow: /control-center/*
 Disallow: /api/
 Disallow: /*.json$
 
 # Block AI data scraper aggressive bots from harvesting creative assets
 User-agent: GPTBot
 Disallow: /admin/
+Disallow: /control-center/
 
 User-agent: CCBot
 Disallow: /admin/
+Disallow: /control-center/

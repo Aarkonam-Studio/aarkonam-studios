@@ -232,7 +232,7 @@ export async function submitContactInquiry(formData, metadata = {}) {
 
       // IMPORTANT: Do not claim the email was sent if EmailJS reported an error!
       const userMessage = err.text || err.message || 'Email delivery service temporarily unavailable.';
-      throw new Error(`Email notification dispatch failed (${userMessage}). Your inquiry was recorded locally; please retry shortly.`);
+      throw new Error(`Email notification dispatch failed (${userMessage}). Your inquiry was recorded locally; please retry shortly.`, { cause: err });
     }
   }
 
@@ -272,7 +272,7 @@ export async function submitContactInquiry(formData, metadata = {}) {
     } catch (err) {
       console.error('[Aarkonam Contact Service] Fallback endpoint error:', err);
       store.updateEnquiryEmailStatus(storedRecord.id, 'endpoint-failed');
-      throw new Error(`Webhook dispatch failed (${err.message}). Your transmission is saved locally; please retry.`);
+      throw new Error(`Webhook dispatch failed (${err.message}). Your transmission is saved locally; please retry.`, { cause: err });
     }
   }
 

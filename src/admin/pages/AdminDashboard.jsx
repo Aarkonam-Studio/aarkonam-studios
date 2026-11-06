@@ -3,6 +3,7 @@ import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { store, subscribeToStore } from '../../services/storeService';
+import { adminRoute } from '../../config/adminConfig';
 
 export default function AdminDashboard() {
   const { user } = useAdminAuth();
@@ -68,7 +69,7 @@ export default function AdminDashboard() {
           <button
             type="button"
             className="btn-primary"
-            onClick={() => navigate('/admin/games')}
+            onClick={() => navigate(adminRoute('/games'))}
           >
             + REGISTER GAME
           </button>
@@ -130,7 +131,7 @@ export default function AdminDashboard() {
             type="button"
             className="admin-stat-card"
             style={{ textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => navigate('/admin/games')}
+            onClick={() => navigate(adminRoute('/games'))}
           >
             <span className="hud-font emerald-accent" style={{ fontSize: '0.75rem' }}>01 // GAMES</span>
             <h4 style={{ fontSize: '0.9375rem', marginTop: '6px', color: 'var(--text-primary)' }}>Manage Titles</h4>
@@ -141,7 +142,7 @@ export default function AdminDashboard() {
             type="button"
             className="admin-stat-card"
             style={{ textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => navigate('/admin/projects')}
+            onClick={() => navigate(adminRoute('/projects'))}
           >
             <span className="hud-font emerald-accent" style={{ fontSize: '0.75rem' }}>02 // PROJECTS</span>
             <h4 style={{ fontSize: '0.9375rem', marginTop: '6px', color: 'var(--text-primary)' }}>Manage Systems</h4>
@@ -152,7 +153,7 @@ export default function AdminDashboard() {
             type="button"
             className="admin-stat-card"
             style={{ textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => navigate('/admin/homepage')}
+            onClick={() => navigate(adminRoute('/homepage'))}
           >
             <span className="hud-font emerald-accent" style={{ fontSize: '0.75rem' }}>03 // HOMEPAGE</span>
             <h4 style={{ fontSize: '0.9375rem', marginTop: '6px', color: 'var(--text-primary)' }}>Terminal Hero</h4>
@@ -163,7 +164,7 @@ export default function AdminDashboard() {
             type="button"
             className="admin-stat-card"
             style={{ textAlign: 'left', cursor: 'pointer' }}
-            onClick={() => navigate('/admin/enquiries')}
+            onClick={() => navigate(adminRoute('/enquiries'))}
           >
             <span className="hud-font gold-accent" style={{ fontSize: '0.75rem' }}>05 // ENQUIRIES</span>
             <h4 style={{ fontSize: '0.9375rem', marginTop: '6px', color: 'var(--text-primary)' }}>Transmission Relay</h4>
@@ -184,7 +185,7 @@ export default function AdminDashboard() {
               type="button"
               className="hud-font"
               style={{ background: 'none', border: 'none', color: 'var(--emerald-cyan)', fontSize: '0.6875rem', cursor: 'pointer' }}
-              onClick={() => navigate('/admin/enquiries')}
+              onClick={() => navigate(adminRoute('/enquiries'))}
             >
               VIEW ALL DISPATCHES ›
             </button>
@@ -209,7 +210,7 @@ export default function AdminDashboard() {
                   </tr>
                 ) : (
                   recentEnquiries.map((enq) => (
-                    <tr key={enq.id} style={{ cursor: 'pointer' }} onClick={() => navigate('/admin/enquiries')}>
+                    <tr key={enq.id} style={{ cursor: 'pointer' }} onClick={() => navigate(adminRoute('/enquiries'))}>
                       <td className="hud-font emerald-accent">{enq.id}</td>
                       <td>
                         <strong style={{ color: 'var(--text-primary)' }}>{enq.name}</strong>

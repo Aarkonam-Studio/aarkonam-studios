@@ -71,11 +71,15 @@ export default defineConfig(({ mode }) => {
       // Turn off debug source maps in production
       sourcemap: false,
       minify: true,
+      chunkSizeWarningLimit: 600,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
-              return 'vendor';
+              return 'vendor-react';
+            }
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'vendor-firebase';
             }
           }
         }

@@ -671,3 +671,81 @@
 .link-return-public:hover {
   color: var(--emerald-cyan);
 }
+
+/* --------------------------------------------------------------------------
+   MOBILE & TABLET DESKTOP TERMINAL ENCLAVE (PHASE 4 SPECIFICATION)
+   The admin panel is intentionally desktop-oriented.
+   On mobile/tablet screens (< 1024px), display a clear message explaining
+   that the admin panel is intended for desktop use.
+   -------------------------------------------------------------------------- */
+
+.admin-mobile-notice-overlay {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .admin-mobile-notice-overlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(5, 7, 6, 0.98);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+  }
+
+  .admin-mobile-notice-card {
+    background: var(--deep-black-green);
+    border: 1px solid var(--border-emerald);
+    border-radius: 2px;
+    padding: 2.5rem 2rem;
+    max-width: 480px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9), var(--glow-emerald-subtle);
+  }
+
+  .terminal-hud-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    color: var(--emerald-cyan);
+  }
+
+  .admin-mobile-notice-card .notice-title {
+    font-size: 1.375rem;
+    letter-spacing: 0.16em;
+    color: var(--text-primary);
+    margin: 0.75rem 0 1rem;
+  }
+
+  .admin-mobile-notice-card .notice-lead {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--silver);
+    margin-bottom: 1rem;
+  }
+
+  .admin-mobile-notice-card .notice-detail {
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    color: var(--muted-text);
+    margin-bottom: 2rem;
+  }
+
+  .admin-mobile-notice-card .notice-actions {
+    display: flex;
+    justify-content: center;
+  }
+
+  .admin-mobile-notice-card .notice-tagline {
+    display: block;
+    font-size: 0.5625rem;
+    letter-spacing: 0.2em;
+    color: var(--antique-gold);
+    margin-top: 1.75rem;
+  }
+}
+

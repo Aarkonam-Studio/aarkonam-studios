@@ -2,10 +2,15 @@ import React, { useEffect } from 'react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { store } from '../../services/storeService';
+import { adminRoute } from '../../config/adminConfig';
 import AdminLayout from '../layouts/AdminLayout';
 
-export default function AdminProtectedRoute({ children, requiredPermission = 'view_dashboard', moduleName = 'SECURITY TERMINAL' }) {
-  const { user, isAuthenticated, can, logout } = useAdminAuth();
+export default function AdminProtectedRoute({
+  children,
+  requiredPermission = 'view_dashboard',
+  moduleName = 'SECURITY TERMINAL'
+}) {
+  const { user, isAuthenticated, authReady, can } = useAdminAuth();
   const { navigate, currentPath } = useRouter();
 
   // Enforce search engine exclusion on administrative routes
@@ -28,11 +33,29 @@ export default function AdminProtectedRoute({ children, requiredPermission = 'vi
     };
   }, []);
 
+  // ONLY redirect once authentication initialization and session restoration has completed
   useEffect(() => {
-    if (!isAuthenticated) {
-      navigate('/admin/login');
+    if (authReady && !isAuthenticated) {
+      navigate(adminRoute('/login'));
     }
-  }, [isAuthenticated, navigate]);
+  }, [authReady, isAuthenticated, navigate]);
+
+  // Loading state while verifying credentials on initial mount or page refresh
+  if (!authReady) {
+    return (
+      <div className="login-screen-wrapper">
+        <div className="login-panel-box" style={{ textAlign: 'center', padding: '3.5rem 2rem' }}>
+          <div className="spinner" style={{ margin: '0 auto 1.5rem auto' }} />
+          <h2 className="hud-font" style={{ color: 'var(--text-primary)', fontSize: '1rem', letterSpacing: '0.15em' }}>
+            SYNCHRONIZING OPERATOR SESSION...
+          </h2>
+          <p style={{ color: 'var(--silver)', fontSize: '0.8125rem', marginTop: '0.625rem' }}>
+            Validating cryptographic enclave tokens. Please hold.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (

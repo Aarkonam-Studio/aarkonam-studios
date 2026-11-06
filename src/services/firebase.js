@@ -2,28 +2,61 @@
  * Firebase Client Integration Bridge for Aarkonam Studios
  * 
  * Configured dynamically via VITE_FIREBASE_* environment variables.
- * If external Firebase environment variables are not supplied, the application
- * gracefully leverages the local encrypted administrative store, preventing crashes.
+ * When properly configured, connects to Firebase Auth, Cloud Firestore,
+ * and Cloud Storage for authenticated production administration.
+ * If credentials are not supplied or unconfigured, falls back to the
+ * offline sandbox enclave to allow local development without crashing.
  */
 
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+
+const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID
+  apiKey: env.VITE_FIREBASE_API_KEY || '',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: env.VITE_FIREBASE_APP_ID || ''
 };
 
+// Check if valid credentials have been supplied
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&
-  firebaseConfig.apiKey !== 'YOUR_FIREBASE_API_KEY_HERE' &&
+  firebaseConfig.apiKey.length > 10 &&
+  !firebaseConfig.apiKey.includes('YOUR_FIREBASE') &&
   firebaseConfig.projectId &&
-  firebaseConfig.projectId !== 'aarkonam-studios-prod'
+  !firebaseConfig.projectId.includes('placeholder')
 );
 
+let app = null;
+let auth = null;
+let db = null;
+let storage = null;
+
+if (isFirebaseConfigured) {
+  try {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    storage = getStorage(app);
+  } catch (err) {
+    console.warn('[Aarkonam Firebase] Failed to initialize Firebase client:', err);
+    app = null;
+    auth = null;
+    db = null;
+    storage = null;
+  }
+}
+
+export { app, auth, db, storage };
+
 export const firebaseDiagnostics = {
-  configured: isFirebaseConfigured,
+  configured: Boolean(auth && db),
   projectId: isFirebaseConfigured ? firebaseConfig.projectId : 'LOCAL_SANDBOX_ACTIVE',
   authDomain: isFirebaseConfigured ? firebaseConfig.authDomain : 'offline.local',
   storageBucket: isFirebaseConfigured ? firebaseConfig.storageBucket : 'local-media-library'

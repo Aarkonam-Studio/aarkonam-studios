@@ -1,14 +1,17 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { AdminAuthProvider } from './admin/context/AdminAuthContext';
 import AdminProtectedRoute from './admin/components/AdminProtectedRoute';
 import CookieConsent from './components/CookieConsent';
+import { ADMIN_BASE_PATH, adminRoute } from './config/adminConfig';
 
 // Public Pages
 import Home from './pages/Home';
 import Studio from './pages/Studio';
 import Games from './pages/Games';
+import GameDetail from './pages/GameDetail';
 import Projects from './pages/Projects';
+import ProjectDetail from './pages/ProjectDetail';
 import Team from './pages/Team';
 import Contact from './pages/Contact';
 import NotFound from './pages/NotFound';
@@ -49,7 +52,7 @@ import './styles/legal.css';
 import './styles/cookie-consent.css';
 
 function AppRoutes() {
-  const { currentPath } = useRouter();
+  const { currentPath, navigate } = useRouter();
 
   // Normalize path by stripping trailing slash (except for root '/')
   const normalizedPath =
@@ -59,8 +62,128 @@ function AppRoutes() {
 
   const lowerPath = normalizedPath.toLowerCase();
 
+  // 1. Backward-compatible redirect from legacy /admin URLs to the new configurable route
+  const legacyAdminPrefix = '/admin';
+  if (lowerPath === legacyAdminPrefix || lowerPath.startsWith(`${legacyAdminPrefix}/`)) {
+    const redirectedSub = lowerPath === legacyAdminPrefix ? '' : lowerPath.slice(legacyAdminPrefix.length);
+    const targetPath = adminRoute(redirectedSub);
+    return <LegacyAdminRedirect to={targetPath} />;
+  }
+
+  // 2. Dynamic Product Showcase Routes (Phase 2)
+  if (lowerPath.startsWith('/games/')) {
+    const slug = lowerPath.slice('/games/'.length);
+    if (slug) return <GameDetail identifier={slug} />;
+  }
+
+  if (lowerPath.startsWith('/projects/')) {
+    const slug = lowerPath.slice('/projects/'.length);
+    if (slug) return <ProjectDetail identifier={slug} />;
+  }
+
+  // 3. Administrative Control Center Routes (Phase 3)
+  if (lowerPath === adminRoute('/login')) {
+    return <AdminLogin />;
+  }
+
+  if (lowerPath === adminRoute('') || lowerPath === adminRoute('/')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_dashboard" moduleName="DASHBOARD">
+        <AdminDashboard />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/games')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_content" moduleName="GAMES MANAGEMENT">
+        <AdminGames />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/projects')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_content" moduleName="PROJECTS MANAGEMENT">
+        <AdminProjects />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/homepage')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_content" moduleName="HOMEPAGE TERMINAL">
+        <AdminHomepage />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/team')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_content" moduleName="TEAM MANAGEMENT">
+        <AdminTeam />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/enquiries')) {
+    return (
+      <AdminProtectedRoute requiredPermission="manage_enquiries" moduleName="TRANSMISSIONS & ENQUIRIES">
+        <AdminEnquiries />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/media')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_content" moduleName="MEDIA LIBRARY">
+        <AdminMedia />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/contact')) {
+    return (
+      <AdminProtectedRoute requiredPermission="manage_contact" moduleName="CONTACT DIRECTIVES">
+        <AdminContact />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/seo')) {
+    return (
+      <AdminProtectedRoute requiredPermission="manage_seo" moduleName="SEO DIRECTIVES">
+        <AdminSEO />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/announcements')) {
+    return (
+      <AdminProtectedRoute requiredPermission="manage_announcements" moduleName="ANNOUNCEMENT RELAY">
+        <AdminAnnouncements />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/users')) {
+    return (
+      <AdminProtectedRoute requiredPermission="manage_users" moduleName="OPERATOR ACCESS & ROLES">
+        <AdminUsers />
+      </AdminProtectedRoute>
+    );
+  }
+
+  if (lowerPath === adminRoute('/settings')) {
+    return (
+      <AdminProtectedRoute requiredPermission="view_dashboard" moduleName="SYSTEM CORE">
+        <AdminSettings />
+      </AdminProtectedRoute>
+    );
+  }
+
+  // 4. Public Core Pages
   switch (lowerPath) {
-    // Public Routes
     case '':
     case '/':
       return <Home />;
@@ -85,86 +208,28 @@ function AppRoutes() {
     case '/refund':
       return <RefundPolicy />;
 
-    // Admin Routes (Guarded by cryptographic auth & RBAC permissions)
-    case '/admin/login':
-      return <AdminLogin />;
-    case '/admin':
-      return (
-        <AdminProtectedRoute requiredPermission="view_dashboard" moduleName="DASHBOARD">
-          <AdminDashboard />
-        </AdminProtectedRoute>
-      );
-    case '/admin/games':
-      return (
-        <AdminProtectedRoute requiredPermission="view_content" moduleName="GAMES MANAGEMENT">
-          <AdminGames />
-        </AdminProtectedRoute>
-      );
-    case '/admin/projects':
-      return (
-        <AdminProtectedRoute requiredPermission="view_content" moduleName="PROJECTS MANAGEMENT">
-          <AdminProjects />
-        </AdminProtectedRoute>
-      );
-    case '/admin/homepage':
-      return (
-        <AdminProtectedRoute requiredPermission="view_content" moduleName="HOMEPAGE TERMINAL">
-          <AdminHomepage />
-        </AdminProtectedRoute>
-      );
-    case '/admin/team':
-      return (
-        <AdminProtectedRoute requiredPermission="view_content" moduleName="TEAM MANAGEMENT">
-          <AdminTeam />
-        </AdminProtectedRoute>
-      );
-    case '/admin/enquiries':
-      return (
-        <AdminProtectedRoute requiredPermission="manage_enquiries" moduleName="TRANSMISSIONS & ENQUIRIES">
-          <AdminEnquiries />
-        </AdminProtectedRoute>
-      );
-    case '/admin/media':
-      return (
-        <AdminProtectedRoute requiredPermission="view_content" moduleName="MEDIA LIBRARY">
-          <AdminMedia />
-        </AdminProtectedRoute>
-      );
-    case '/admin/contact':
-      return (
-        <AdminProtectedRoute requiredPermission="manage_contact" moduleName="CONTACT DIRECTIVES">
-          <AdminContact />
-        </AdminProtectedRoute>
-      );
-    case '/admin/seo':
-      return (
-        <AdminProtectedRoute requiredPermission="manage_seo" moduleName="SEO DIRECTIVES">
-          <AdminSEO />
-        </AdminProtectedRoute>
-      );
-    case '/admin/announcements':
-      return (
-        <AdminProtectedRoute requiredPermission="manage_announcements" moduleName="ANNOUNCEMENT RELAY">
-          <AdminAnnouncements />
-        </AdminProtectedRoute>
-      );
-    case '/admin/users':
-      return (
-        <AdminProtectedRoute requiredPermission="manage_users" moduleName="OPERATOR ACCESS & ROLES">
-          <AdminUsers />
-        </AdminProtectedRoute>
-      );
-    case '/admin/settings':
-      return (
-        <AdminProtectedRoute requiredPermission="view_dashboard" moduleName="SYSTEM CORE">
-          <AdminSettings />
-        </AdminProtectedRoute>
-      );
-
     // Catch-all 404
     default:
       return <NotFound />;
   }
+}
+
+function LegacyAdminRedirect({ to }) {
+  const { navigate } = useRouter();
+  useEffect(() => {
+    navigate(to);
+  }, [navigate, to]);
+
+  return (
+    <div className="login-screen-wrapper">
+      <div className="login-panel-box" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
+        <div className="spinner" style={{ margin: '0 auto 1.5rem auto' }} />
+        <h2 className="hud-font" style={{ color: 'var(--text-primary)', fontSize: '1rem' }}>
+          ROUTING TO SECURE CONTROL CENTER...
+        </h2>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {

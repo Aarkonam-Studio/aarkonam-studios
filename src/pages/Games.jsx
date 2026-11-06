@@ -3,12 +3,11 @@ import Navigation from '../components/Navigation';
 import Footer from '../components/Footer';
 import SectionHeader from '../components/SectionHeader';
 import GameCard from '../components/GameCard';
-import GameModal from '../components/GameModal';
 import { store, subscribeToStore } from '../services/storeService';
-import { Link } from '../context/RouterContext';
+import { Link, useRouter } from '../context/RouterContext';
 
 export default function Games() {
-  const [selectedGame, setSelectedGame] = useState(null);
+  const { navigate } = useRouter();
   const [games, setGames] = useState(() => store.getPublishedGames());
 
   useEffect(() => {
@@ -40,15 +39,10 @@ export default function Games() {
           {featuredGame && (
             <section className="featured-game-spotlight" aria-labelledby="featured-game-title">
               <div className="featured-game-banner">
-                <img
-                  src={featuredGame.image}
-                  alt={featuredGame.title}
-                  className="featured-game-bg"
-                />
                 <div className="featured-game-gradient" />
                 <div className="featured-game-inner">
                   <div className="featured-badge-row">
-                    <span className="hud-tag gold">FEATURED TITLES</span>
+                    <span className="hud-tag gold">FLAGSHIP TITLE</span>
                     <span className="hud-tag active">{featuredGame.status}</span>
                   </div>
 
@@ -57,7 +51,7 @@ export default function Games() {
                     {featuredGame.title}
                   </h2>
                   <p className="featured-game-desc">
-                    {featuredGame.description}
+                    {featuredGame.shortDescription || featuredGame.description}
                   </p>
 
                   <div className="featured-game-meta">
@@ -69,19 +63,32 @@ export default function Games() {
                       <span className="meta-label hud-font">PLATFORMS</span>
                       <span className="meta-value">{featuredGame.platforms?.join(' · ') || 'PC'}</span>
                     </div>
+                    {featuredGame.releaseInfo && (
+                      <div className="meta-block">
+                        <span className="meta-label hud-font">RELEASE</span>
+                        <span className="meta-value gold-accent">{featuredGame.releaseInfo}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="featured-game-actions">
                     <button
                       type="button"
                       className="btn-primary"
-                      onClick={() => setSelectedGame(featuredGame)}
+                      onClick={() => navigate(`/games/${featuredGame.slug || featuredGame.id}`)}
                     >
                       EXPAND MISSION INTEL <span>›</span>
                     </button>
-                    <Link to="/contact" className="btn-secondary">
-                      INQUIRE ON PRODUCTION
-                    </Link>
+                    {featuredGame.externalUrl && (
+                      <a
+                        href={featuredGame.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary"
+                      >
+                        PLAYABLE DEMO ↗
+                      </a>
+                    )}
                   </div>
                 </div>
               </div>
@@ -97,12 +104,11 @@ export default function Games() {
               </span>
             </div>
 
-            <div className="game-grid">
+            <div className="game-grid text-focused-grid">
               {games.map((game) => (
                 <GameCard
                   key={game.id}
                   game={game}
-                  onSelect={(g) => setSelectedGame(g)}
                 />
               ))}
             </div>
@@ -117,14 +123,6 @@ export default function Games() {
           </div>
         </div>
       </main>
-
-      {/* Detail Intel Modal */}
-      {selectedGame && (
-        <GameModal
-          game={selectedGame}
-          onClose={() => setSelectedGame(null)}
-        />
-      )}
 
       <Footer />
     </div>

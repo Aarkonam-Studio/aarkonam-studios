@@ -3,6 +3,53 @@ import { projectsData } from '../data/projects';
 import { teamMembers } from '../data/team';
 import { sanitizePlainText } from './securityService.js';
 
+export function isValidHttpUrl(string) {
+  if (!string || typeof string !== 'string') return false;
+  try {
+    const url = new URL(string.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch (_) {
+    return false;
+  }
+}
+
+export function normalizeGame(g) {
+  if (!g) return null;
+  return {
+    ...g,
+    slug: g.slug || g.id,
+    shortDescription: g.shortDescription || g.tagline || (g.description ? g.description.slice(0, 160) : ''),
+    fullDescription: g.fullDescription || g.description || '',
+    technologies: Array.isArray(g.technologies) ? g.technologies : (Array.isArray(g.techStack) ? g.techStack : []),
+    platforms: Array.isArray(g.platforms) ? g.platforms : ['PC'],
+    features: Array.isArray(g.features) ? g.features : [],
+    gallery: Array.isArray(g.gallery) && g.gallery.length > 0 ? g.gallery : (g.image ? [g.image] : []),
+    externalUrl: g.externalUrl || '',
+    releaseInfo: g.releaseInfo || '',
+    gameplayInfo: g.gameplayInfo || '',
+    loreSnippet: g.loreSnippet || '',
+    status: g.status || 'In Development'
+  };
+}
+
+export function normalizeProject(p) {
+  if (!p) return null;
+  return {
+    ...p,
+    slug: p.slug || p.id,
+    shortDescription: p.shortDescription || p.scope || (p.description ? p.description.slice(0, 160) : ''),
+    fullDescription: p.fullDescription || p.description || '',
+    technologies: Array.isArray(p.technologies) ? p.technologies : (Array.isArray(p.techStack) ? p.techStack : []),
+    features: Array.isArray(p.features) ? p.features : [],
+    gallery: Array.isArray(p.gallery) && p.gallery.length > 0 ? p.gallery : (p.image ? [p.image] : []),
+    externalUrl: p.externalUrl || '',
+    problemSolved: p.problemSolved || '',
+    detailedContent: p.detailedContent || '',
+    category: p.category || 'SYSTEMS & SOFTWARE',
+    status: p.status || 'Active'
+  };
+}
+
 const STORAGE_KEY_PREFIX = 'ark_cms_';
 
 function deepSanitize(val) {
@@ -66,31 +113,33 @@ function notifySubscribers() {
 
 const initialGames = gamesData.map((g, idx) => ({
   ...g,
-  slug: g.id,
-  shortDescription: g.tagline,
+  slug: g.slug || g.id,
+  shortDescription: g.shortDescription || g.tagline,
+  fullDescription: g.fullDescription || g.description,
   heroImage: g.image,
   coverImage: g.image,
   published: true,
   featured: idx === 0,
   sortOrder: idx + 1,
   seoTitle: `${g.title} | Official Aarkonam Realm`,
-  seoDescription: g.description.slice(0, 155),
+  seoDescription: (g.shortDescription || g.description || '').slice(0, 155),
   createdAt: '2026-03-01T10:00:00.000Z',
   updatedAt: new Date().toISOString()
 }));
 
 const initialProjects = projectsData.map((p, idx) => ({
   ...p,
-  slug: p.id,
-  shortDescription: p.scope,
+  slug: p.slug || p.id,
+  shortDescription: p.shortDescription || p.scope,
+  fullDescription: p.fullDescription || p.description,
   coverImage: p.image,
   heroImage: p.image,
   published: true,
   featured: idx === 0,
   sortOrder: idx + 1,
-  technologies: p.techStack,
+  technologies: p.technologies || p.techStack,
   seoTitle: `${p.title} | Aarkonam Systems`,
-  seoDescription: p.description.slice(0, 155),
+  seoDescription: (p.shortDescription || p.description || '').slice(0, 155),
   createdAt: '2026-03-01T10:00:00.000Z',
   updatedAt: new Date().toISOString()
 }));
@@ -334,18 +383,33 @@ const initialAuditLogs = [
 export const store = {
   // Games
   getGames() {
-    return getStored('games', initialGames);
+    const raw = getStored('games', initialGames);
+    return raw.map(normalizeGame);
   },
   getPublishedGames() {
     return this.getGames().filter((g) => g.published !== false);
   },
+  getGameByIdOrSlug(idOrSlug) {
+    if (!idOrSlug) return null;
+    const clean = idOrSlug.trim().toLowerCase();
+    const all = this.getGames();
+    return all.find((g) => (g.slug && g.slug.toLowerCase() === clean) || (g.id && g.id.toLowerCase() === clean)) || null;
+  },
   saveGame(game) {
     const games = this.getGames();
     const index = games.findIndex((g) => g.id === game.id);
-    const updated = {
+    
+    // Validate external URL if provided
+    let cleanUrl = (game.externalUrl || '').trim();
+    if (cleanUrl && !isValidHttpUrl(cleanUrl)) {
+      cleanUrl = '';
+    }
+
+    const updated = normalizeGame({
       ...game,
+      externalUrl: cleanUrl,
       updatedAt: new Date().toISOString()
-    };
+    });
     if (index >= 0) {
       games[index] = updated;
     } else {
@@ -362,18 +426,33 @@ export const store = {
 
   // Projects
   getProjects() {
-    return getStored('projects', initialProjects);
+    const raw = getStored('projects', initialProjects);
+    return raw.map(normalizeProject);
   },
   getPublishedProjects() {
     return this.getProjects().filter((p) => p.published !== false);
   },
+  getProjectByIdOrSlug(idOrSlug) {
+    if (!idOrSlug) return null;
+    const clean = idOrSlug.trim().toLowerCase();
+    const all = this.getProjects();
+    return all.find((p) => (p.slug && p.slug.toLowerCase() === clean) || (p.id && p.id.toLowerCase() === clean)) || null;
+  },
   saveProject(project) {
     const projects = this.getProjects();
     const index = projects.findIndex((p) => p.id === project.id);
-    const updated = {
+
+    // Validate external URL if provided
+    let cleanUrl = (project.externalUrl || '').trim();
+    if (cleanUrl && !isValidHttpUrl(cleanUrl)) {
+      cleanUrl = '';
+    }
+
+    const updated = normalizeProject({
       ...project,
+      externalUrl: cleanUrl,
       updatedAt: new Date().toISOString()
-    };
+    });
     if (index >= 0) {
       projects[index] = updated;
     } else {

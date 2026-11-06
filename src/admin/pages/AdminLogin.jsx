@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { sanitizePlainText } from '../../services/securityService';
+import { ADMIN_BASE_PATH } from '../../config/adminConfig';
 import '../styles/admin.css';
 
 export default function AdminLogin() {
-  const { login, isAuthenticated, loading } = useAdminAuth();
+  const { login, isAuthenticated, loading, authReady } = useAdminAuth();
   const { navigate } = useRouter();
 
   const [email, setEmail] = useState('');
@@ -33,12 +34,12 @@ export default function AdminLogin() {
     };
   }, []);
 
-  // If already authenticated, redirect to /admin
+  // If already authenticated and auth state is ready, redirect to admin control center
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate('/admin');
+    if (authReady && isAuthenticated) {
+      navigate(ADMIN_BASE_PATH);
     }
-  }, [isAuthenticated, navigate]);
+  }, [authReady, isAuthenticated, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -54,7 +55,7 @@ export default function AdminLogin() {
 
     try {
       await login(cleanEmail, cleanPassword);
-      navigate('/admin');
+      navigate(ADMIN_BASE_PATH);
     } catch (err) {
       setError(err.message || 'Transmission clearance rejected.');
     }
@@ -142,7 +143,7 @@ export default function AdminLogin() {
 
         <div className="security-notice-row" style={{ marginTop: '1.5rem', textAlign: 'center' }}>
           <p style={{ fontSize: '0.6875rem', color: 'var(--muted-text)', letterSpacing: '0.08em', margin: 0 }}>
-            🔒 256-bit Salted Cryptographic Verification · Failed attempts throttled by Terminal Security Shield.
+            🔒 Authenticated via Firebase Identity & RBAC Clearance · Enforced Rate Limiting.
           </p>
         </div>
 
