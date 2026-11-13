@@ -1,22 +1,63 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navigation from '../components/Navigation';
 import Footer from '../components/Footer';
 import { useRouter } from '../context/RouterContext';
-import { store } from '../services/storeService';
+import { fetchGame, subscribeToStore } from '../services/storeService';
 
 export default function GameDetail({ identifier }) {
   const { navigate } = useRouter();
-  const game = store.getGameByIdOrSlug(identifier);
+  const [state, setState] = useState({ status: 'loading', data: null });
 
-  // Set document title dynamically
   useEffect(() => {
-    if (game) {
-      document.title = `${game.title} | Aarkonam Studios`;
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [game]);
+    let cancelled = false;
+    const load = () => {
+      fetchGame({ id: identifier, slug: identifier }).then((res) => {
+        if (!cancelled) setState(res);
+      });
+    };
+    load();
+    const unsub = subscribeToStore(load);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [identifier]);
 
-  if (!game) {
+  if (state.status === 'loading') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ padding: '6rem 1.5rem', textAlign: 'center' }}>
+            <span className="hud-tag gold">TELEMETRY SYNC // LOADING</span>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ textAlign: 'center', padding: '6rem 1.5rem' }}>
+            <span className="hud-tag gold">TELEMETRY ERROR // UNAVAILABLE</span>
+            <p style={{ color: 'var(--silver)', marginTop: '1rem' }}>
+              Unable to load this realm archive. Please retry shortly.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => navigate('/games')}>
+              ← RETURN TO GAMES ARCHIVE
+            </button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status !== 'ok' || !state.data) {
     return (
       <div className="page-container">
         <Navigation />
@@ -47,6 +88,19 @@ export default function GameDetail({ identifier }) {
       </div>
     );
   }
+
+  return <GameDetailContent game={state.data} />;
+}
+
+function GameDetailContent({ game }) {
+  const { navigate } = useRouter();
+
+  useEffect(() => {
+    if (game) {
+      document.title = `${game.title} | Aarkonam Studios`;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [game]);
 
   const galleryImages = Array.isArray(game.gallery) && game.gallery.length > 0
     ? game.gallery

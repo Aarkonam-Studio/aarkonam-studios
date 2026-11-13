@@ -33,6 +33,36 @@ export const projectsData = [
     ]
   },
   {
+    id: 'chronos-volumetric-pipeline',
+    slug: 'chronos-volumetric-pipeline',
+    title: 'Chronos Atmospheric Lighting',
+    category: 'SYSTEMS & SOFTWARE',
+    status: 'Research & Prototype',
+    statusType: 'prototype',
+    image: '/images/game-neo-aarkonam-dusk.jpg',
+    coverImage: '/images/game-neo-aarkonam-dusk.jpg',
+    shortDescription:
+      'A real-time volumetric lighting pipeline engineered for cinematic atmosphere, god rays, and dynamic sky-scattering simulation.',
+    fullDescription:
+      'Chronos Atmospheric Lighting is a proprietary volumetric shading and lighting research pipeline built for next-generation real-time rendering. It fuses raymarched light shafts, physically-based atmospheric scattering, and temporal reprojection to deliver film-grade dusk and night ambience at interactive frame rates.',
+    problemSolved:
+      'Realistic volumetric atmosphere is historically costly. Chronos approximates participating-media transport through layered transmittance and analytic sun-shading, achieving cinematic light shafts without multi-bounce path tracing.',
+    features: [
+      'Raymarched volumetric god-ray shafts with temporal filtering',
+      'Physically-based Rayleigh & Mie sky scattering model',
+      'Dynamic day/dusk/night ambient traversal',
+      'Direct compute-pass integration for WebGPU & Vulkan pipelines'
+    ],
+    techStack: ['WebGPU', 'Vulkan', 'HLSL', 'WGSL', 'Compute Shaders'],
+    technologies: ['WebGPU', 'Vulkan', 'HLSL', 'WGSL', 'Compute Shaders'],
+    scope: 'Core Graphics Research',
+    metric: 'Sub-0.8ms Volumetric Pass',
+    externalUrl: '',
+    gallery: [
+      '/images/game-neo-aarkonam-dusk.jpg'
+    ]
+  },
+  {
     id: 'chronos-webgpu-inspector',
     slug: 'chronos-webgpu-inspector',
     title: 'Chronos WebGPU Scene Inspector',

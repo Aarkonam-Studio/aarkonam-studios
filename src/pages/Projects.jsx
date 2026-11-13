@@ -4,20 +4,66 @@ import Footer from '../components/Footer';
 import SectionHeader from '../components/SectionHeader';
 import ProjectCard from '../components/ProjectCard';
 import { projectCategories } from '../data/projects';
-import { store, subscribeToStore } from '../services/storeService';
+import { fetchPublishedProjects, subscribeToStore } from '../services/storeService';
 import { Link, useRouter } from '../context/RouterContext';
 
 export default function Projects() {
   const { navigate } = useRouter();
   const [activeCategory, setActiveCategory] = useState('ALL');
-  const [projects, setProjects] = useState(() => store.getPublishedProjects());
+  const [state, setState] = useState({ status: 'loading', data: [] });
 
   useEffect(() => {
-    const unsub = subscribeToStore(() => {
-      setProjects(store.getPublishedProjects());
-    });
-    return () => unsub();
+    let cancelled = false;
+    const load = () => {
+      fetchPublishedProjects().then((res) => {
+        if (!cancelled) setState(res);
+      });
+    };
+    load();
+    const unsub = subscribeToStore(load);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
+
+  if (state.status === 'loading') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ padding: '6rem 1.5rem', textAlign: 'center' }}>
+            <span className="hud-tag gold">SYSTEM SYNC // LOADING</span>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <div className="ambient-grain" aria-hidden="true" />
+        <div className="ambient-vignette" aria-hidden="true" />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ textAlign: 'center', padding: '6rem 1.5rem' }}>
+            <span className="hud-tag gold">SYSTEM ERROR // UNAVAILABLE</span>
+            <p style={{ color: 'var(--silver)', marginTop: '1rem' }}>
+              Unable to load the systems catalog. Please retry shortly.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
+              ↻ RETRY SYNC
+            </button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const projects = state.data || [];
 
   // Filter projects by active category tab
   const filteredProjects = useMemo(() => {

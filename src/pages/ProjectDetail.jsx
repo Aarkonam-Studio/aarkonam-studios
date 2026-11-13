@@ -1,21 +1,63 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navigation from '../components/Navigation';
 import Footer from '../components/Footer';
 import { useRouter } from '../context/RouterContext';
-import { store, isValidHttpUrl } from '../services/storeService';
+import { fetchProject, isValidHttpUrl, subscribeToStore } from '../services/storeService';
 
 export default function ProjectDetail({ identifier }) {
   const { navigate } = useRouter();
-  const project = store.getProjectByIdOrSlug(identifier);
+  const [state, setState] = useState({ status: 'loading', data: null });
 
   useEffect(() => {
-    if (project) {
-      document.title = `${project.title} | Aarkonam Systems`;
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [project]);
+    let cancelled = false;
+    const load = () => {
+      fetchProject({ id: identifier, slug: identifier }).then((res) => {
+        if (!cancelled) setState(res);
+      });
+    };
+    load();
+    const unsub = subscribeToStore(load);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [identifier]);
 
-  if (!project) {
+  if (state.status === 'loading') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ padding: '6rem 1.5rem', textAlign: 'center' }}>
+            <span className="hud-tag gold">SYSTEM SYNC // LOADING</span>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ textAlign: 'center', padding: '6rem 1.5rem' }}>
+            <span className="hud-tag gold">SYSTEM ERROR // UNAVAILABLE</span>
+            <p style={{ color: 'var(--silver)', marginTop: '1rem' }}>
+              Unable to load this system specification. Please retry shortly.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => navigate('/projects')}>
+              ← RETURN TO SYSTEMS CATALOG
+            </button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status !== 'ok' || !state.data) {
     return (
       <div className="page-container">
         <Navigation />
@@ -46,6 +88,19 @@ export default function ProjectDetail({ identifier }) {
       </div>
     );
   }
+
+  return <ProjectDetailContent project={state.data} />;
+}
+
+function ProjectDetailContent({ project }) {
+  const { navigate } = useRouter();
+
+  useEffect(() => {
+    if (project) {
+      document.title = `${project.title} | Aarkonam Systems`;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [project]);
 
   const technologies =
     (Array.isArray(project.technologies) && project.technologies.length > 0)

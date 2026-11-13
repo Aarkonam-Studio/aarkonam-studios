@@ -1,22 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { store } from '../../services/storeService';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { auth, db, isFirebaseConfigured } from '../../services/firebase';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import {
-  verifyPassword,
-  checkRateLimit,
-  resetRateLimit,
-  isSessionFresh,
-  sanitizePlainText
-} from '../../services/securityService';
+import { checkRateLimit, resetRateLimit, sanitizePlainText, verifyPassword } from '../../services/securityService';
 
 const AdminAuthContext = createContext(null);
-const SESSION_STORAGE_KEY = 'ark_admin_session_token';
 
-// Offline enclave fallback credentials for local sandbox development.
-// In cloud production, authentication evaluates against Firebase Auth and Firestore RBAC.
-const LOCAL_DEV_CREDENTIALS = {
+// The only roles that are permitted to operate the admin terminal.
+const VALID_ROLES = ['owner', 'admin', 'editor', 'viewer'];
+
+// Local offline development credentials (ONLY active in development builds via import.meta.env.DEV).
+// In production builds (import.meta.env.DEV === false), this object and code path are tree-shaken away.
+const DEV_CREDENTIALS = {
   'director@aarkonam.internal': {
     role: 'owner',
     name: 'Safin Mulani',
@@ -62,347 +57,244 @@ function getRoleTitle(role) {
   }
 }
 
+/**
+ * Resolve a user's role exclusively from the authoritative Firestore document
+ * `adminRoles/{uid}`. The role must exist, be one of the permitted roles, and
+ * be marked active. No browser-controlled data, localStorage, sessionStorage, or
+ * custom claims are ever used as a source of identity or authorization.
+ */
+async function resolveRoleDocument(uid) {
+  if (!db) return { role: null, active: false };
+  const roleRef = doc(db, 'adminRoles', uid);
+  const roleSnap = await getDoc(roleRef);
+  if (!roleSnap.exists()) return { role: null, active: false };
+  const data = roleSnap.data();
+  return {
+    role: data?.role ?? null,
+    active: data?.active === true
+  };
+}
+
+function buildSessionPayload(firebaseUser, role) {
+  return {
+    id: firebaseUser.uid,
+    email: firebaseUser.email,
+    name: firebaseUser.displayName || (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Operator'),
+    role,
+    title: getRoleTitle(role),
+    sessionIssued: new Date().toISOString(),
+    authProvider: 'firebase'
+  };
+}
+
 export function AdminAuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // 1. Initialize Authentication State and Session Restoration
+  // Session restoration derives from Firebase Auth in production,
+  // and supports offline session restoration in development mode.
   useEffect(() => {
     let isMounted = true;
 
-    const restoreLocalSession = () => {
+    if (import.meta.env.DEV) {
       try {
-        const stored = sessionStorage.getItem(SESSION_STORAGE_KEY);
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (isSessionFresh(parsed)) {
-            return parsed;
-          }
-          sessionStorage.removeItem(SESSION_STORAGE_KEY);
-        }
-      } catch (err) {
-        console.warn('[Aarkonam Auth] Failed to restore local session:', err);
-      }
-      return null;
-    };
-
-    if (auth && isFirebaseConfigured) {
-      // Listen to Firebase Auth state changes
-      const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-        if (!isMounted) return;
-
-        if (firebaseUser) {
-          try {
-            // Retrieve custom claims if present
-            const tokenResult = await firebaseUser.getIdTokenResult();
-            let resolvedRole = tokenResult?.claims?.role || (tokenResult?.claims?.admin ? 'admin' : null);
-            let active = true;
-
-            // Retrieve role document from Firestore if no custom claims
-            if (!resolvedRole && db) {
-              try {
-                const roleDocRef = doc(db, 'adminRoles', firebaseUser.uid);
-                const roleDocSnap = await getDoc(roleDocRef);
-                if (roleDocSnap.exists()) {
-                  const data = roleDocSnap.data();
-                  resolvedRole = data.role;
-                  if (data.active === false) active = false;
-                }
-              } catch (fsErr) {
-                console.warn('[Aarkonam Auth] Firestore role query note:', fsErr?.message);
-              }
-            }
-
-            // Fallback: check registered operators in system store
-            if (!resolvedRole) {
-              const liveUsers = store.getUsers();
-              const matchedUser = liveUsers.find(
-                (u) => u.email.toLowerCase() === firebaseUser.email.toLowerCase()
-              );
-              if (matchedUser) {
-                resolvedRole = matchedUser.role;
-                if (matchedUser.active === false) active = false;
-              }
-            }
-
-            // SEPARATION OF AUTHENTICATION & AUTHORIZATION:
-            // A signed-in Firebase user must hold a recognized administrative role.
-            const validRoles = ['owner', 'admin', 'editor', 'viewer'];
-            if (!resolvedRole || !validRoles.includes(resolvedRole) || !active) {
-              store.logAudit(
-                'UNAUTHORIZED_AUTH_ATTEMPT',
-                'SECURITY',
-                firebaseUser.email || 'unknown',
-                'Signed-in Firebase user attempted operator access without valid admin role.'
-              );
-              await signOut(auth);
-              if (isMounted) {
-                setCurrentUser(null);
-                sessionStorage.removeItem(SESSION_STORAGE_KEY);
-                setAuthReady(true);
-              }
-              return;
-            }
-
-            const sessionPayload = {
-              id: firebaseUser.uid,
-              email: firebaseUser.email,
-              name: firebaseUser.displayName || firebaseUser.email.split('@')[0],
-              role: resolvedRole,
-              title: getRoleTitle(resolvedRole),
-              sessionIssued: new Date().toISOString(),
-              authProvider: 'firebase'
-            };
-
-            if (isMounted) {
-              setCurrentUser(sessionPayload);
-              sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionPayload));
-              setAuthReady(true);
-            }
-          } catch (err) {
-            console.error('[Aarkonam Auth] Error evaluating operator authorization:', err);
-            if (isMounted) {
-              setCurrentUser(null);
-              setAuthReady(true);
-            }
-          }
-        } else {
-          // No active Firebase user; check if an offline development session is valid
-          const localSession = restoreLocalSession();
-          if (isMounted) {
-            setCurrentUser(localSession);
+        const storedDev = sessionStorage.getItem('ark_dev_session');
+        if (storedDev) {
+          const parsed = JSON.parse(storedDev);
+          if (parsed && parsed.authProvider === 'offline-dev-enclave' && VALID_ROLES.includes(parsed.role)) {
+            setCurrentUser(parsed);
             setAuthReady(true);
+            return () => {
+              isMounted = false;
+            };
           }
         }
-      });
+      } catch {}
+    }
 
+    if (!auth || !isFirebaseConfigured) {
+      // Firebase not configured: no authentication is available, so no session.
+      setAuthReady(true);
       return () => {
         isMounted = false;
-        unsubscribe();
       };
-    } else {
-      // Firebase not active; restore local dev session
-      const localSession = restoreLocalSession();
-      setCurrentUser(localSession);
-      setAuthReady(true);
     }
-  }, []);
 
-  // Synchronize with store updates if user's role is modified or account deactivated
-  useEffect(() => {
-    if (!currentUser) return;
-    const users = store.getUsers();
-    const liveRecord = users.find((u) => u.email.toLowerCase() === currentUser.email?.toLowerCase());
-    if (liveRecord) {
-      if (liveRecord.active === false) {
-        store.logAudit(
-          'SESSION_REVOKED',
-          'SECURITY',
-          currentUser.email,
-          'Active session terminated due to operator account deactivation.'
-        );
-        setCurrentUser(null);
-        sessionStorage.removeItem(SESSION_STORAGE_KEY);
-        if (auth && isFirebaseConfigured) {
-          signOut(auth).catch(() => {});
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!isMounted) return;
+
+      if (!firebaseUser) {
+        if (isMounted) {
+          setCurrentUser(null);
+          setAuthReady(true);
         }
         return;
       }
-      if (liveRecord.role && liveRecord.role !== currentUser.role) {
-        const updated = { ...currentUser, role: liveRecord.role, title: getRoleTitle(liveRecord.role) };
-        setCurrentUser(updated);
-        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(updated));
+
+      try {
+        const { role, active } = await resolveRoleDocument(firebaseUser.uid);
+
+        // Authenticated but not authorized: deny access and sign out.
+        // A Firebase auth state never triggers a local/admin login.
+        if (!role || !VALID_ROLES.includes(role) || !active) {
+          await signOut(auth).catch(() => {});
+          if (isMounted) {
+            setCurrentUser(null);
+            setAuthReady(true);
+          }
+          return;
+        }
+
+        if (isMounted) {
+          setCurrentUser(buildSessionPayload(firebaseUser, role));
+          setAuthReady(true);
+        }
+      } catch (err) {
+        console.error('[Aarkonam Auth] Error resolving authorization:', err);
+        if (isMounted) {
+          setCurrentUser(null);
+          setAuthReady(true);
+        }
       }
-    }
-  }, [currentUser]);
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, []);
 
   const login = useCallback(async (email, password) => {
     setLoading(true);
-
     const cleanEmail = sanitizePlainText(email, 120).toLowerCase();
+    const cleanPassword = typeof password === 'string' ? password.trim() : '';
 
-    // 1. Enforce brute-force rate limiting: max 5 failed attempts per 5 minutes
     const rateLimit = checkRateLimit('admin_login', 5, 5 * 60 * 1000);
     if (!rateLimit.allowed) {
       setLoading(false);
-      store.logAudit(
-        'AUTH_BRUTE_FORCE_LOCKOUT',
-        'SECURITY',
-        cleanEmail,
-        `Terminal locked out after excessive authentication attempts. Retry in ${rateLimit.retryAfterSeconds}s.`
-      );
       throw new Error(
         `Clearance terminal locked due to repeated failures. Please wait ${rateLimit.retryAfterSeconds} seconds before re-attempting.`
       );
     }
 
-    // Controlled latency to mitigate timing side-channels
-    await new Promise((resolve) => setTimeout(resolve, 350));
-
-    // ATTEMPT 1: Firebase Authentication (Cloud Production)
-    if (auth && isFirebaseConfigured) {
-      try {
-        const credential = await signInWithEmailAndPassword(auth, cleanEmail, password);
-        const fbUser = credential.user;
-
-        // Retrieve role verification
-        const tokenResult = await fbUser.getIdTokenResult();
-        let role = tokenResult?.claims?.role || (tokenResult?.claims?.admin ? 'admin' : null);
-        let active = true;
-
-        if (!role && db) {
+    // In local development builds only (import.meta.env.DEV):
+    // Allow built-in developer accounts for offline local testing.
+    if (import.meta.env.DEV) {
+      const devCred = DEV_CREDENTIALS[cleanEmail];
+      if (devCred) {
+        const isDevValid = await verifyPassword(cleanPassword, devCred.salt, devCred.passwordHash);
+        if (isDevValid) {
+          resetRateLimit('admin_login');
+          const devSession = {
+            id: `usr-dev-${devCred.role}`,
+            email: cleanEmail,
+            name: devCred.name,
+            role: devCred.role,
+            title: devCred.title,
+            sessionIssued: new Date().toISOString(),
+            authProvider: 'offline-dev-enclave'
+          };
+          setCurrentUser(devSession);
           try {
-            const roleDoc = await getDoc(doc(db, 'adminRoles', fbUser.uid));
-            if (roleDoc.exists()) {
-              role = roleDoc.data().role;
-              if (roleDoc.data().active === false) active = false;
-            }
-          } catch (e) {
-            console.warn('[Aarkonam Auth] Firestore role read notice:', e?.message);
-          }
-        }
-
-        if (!role) {
-          const storeUser = store.getUsers().find((u) => u.email.toLowerCase() === cleanEmail);
-          if (storeUser) {
-            role = storeUser.role;
-            if (storeUser.active === false) active = false;
-          }
-        }
-
-        const validRoles = ['owner', 'admin', 'editor', 'viewer'];
-        if (!role || !validRoles.includes(role)) {
-          await signOut(auth);
+            sessionStorage.setItem('ark_dev_session', JSON.stringify(devSession));
+          } catch {}
           setLoading(false);
-          store.logAudit('AUTH_UNAUTHORIZED_ROLE', 'SECURITY', cleanEmail, 'User authenticated with Firebase but lacks an administrative role assignment.');
-          throw new Error('Access Denied: Your account does not have administrative clearance.');
-        }
-
-        if (!active) {
-          await signOut(auth);
-          setLoading(false);
-          store.logAudit('AUTH_BLOCKED', 'SECURITY', cleanEmail, 'Attempted login by deactivated account.');
-          throw new Error('Operator account has been deactivated by the Director.');
-        }
-
-        resetRateLimit('admin_login');
-
-        const sessionPayload = {
-          id: fbUser.uid,
-          email: cleanEmail,
-          name: fbUser.displayName || cleanEmail.split('@')[0],
-          role,
-          title: getRoleTitle(role),
-          sessionIssued: new Date().toISOString(),
-          authProvider: 'firebase'
-        };
-
-        setCurrentUser(sessionPayload);
-        sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionPayload));
-
-        store.logAudit(
-          'AUTH_SUCCESS',
-          'SECURITY',
-          cleanEmail,
-          `Operator ${sessionPayload.name} (${sessionPayload.role}) authenticated via Firebase Production Enclave.`,
-          sessionPayload.name
-        );
-        setLoading(false);
-        return sessionPayload;
-      } catch (fbErr) {
-        // Handle specific Firebase error codes
-        if (fbErr.code === 'auth/unauthorized-domain') {
-          setLoading(false);
-          store.logAudit('AUTH_DOMAIN_UNAUTHORIZED', 'SECURITY', cleanEmail, 'Production domain is not authorized in Firebase Console.');
-          throw new Error(
-            'Production Domain Error: This deployment domain has not been authorized in Firebase Console (Authentication > Settings > Authorized Domains).',
-            { cause: fbErr }
-          );
-        }
-
-        if (
-          fbErr.code === 'auth/invalid-credential' ||
-          fbErr.code === 'auth/user-not-found' ||
-          fbErr.code === 'auth/wrong-password' ||
-          fbErr.code === 'auth/invalid-email'
-        ) {
-          // If this is also a known local dev account, fall through to attempt local dev verification
-          const localCred = LOCAL_DEV_CREDENTIALS[cleanEmail];
-          if (!localCred) {
-            setLoading(false);
-            store.logAudit('AUTH_FAILURE', 'SECURITY', cleanEmail, 'Failed authorization attempt (invalid credentials).');
-            throw new Error('Access Denied: Invalid transmission credentials or unlisted operator.', { cause: fbErr });
-          }
-        } else if (fbErr.message && fbErr.message.includes('Access Denied')) {
-          setLoading(false);
-          throw fbErr;
-        } else {
-          console.warn('[Aarkonam Auth] Firebase authentication attempt exception:', fbErr?.code || fbErr?.message);
+          return devSession;
         }
       }
     }
 
-    // ATTEMPT 2: Offline Enclave Cryptographic Salted SHA-256 Verification
-    const localCred = LOCAL_DEV_CREDENTIALS[cleanEmail];
-    const isLocalValid = localCred
-      ? await verifyPassword(password, localCred.salt, localCred.passwordHash)
-      : false;
-
-    if (!isLocalValid) {
+    // In production builds (or when not using dev credentials), Firebase Authentication is required.
+    if (!auth || !isFirebaseConfigured) {
       setLoading(false);
-      store.logAudit('AUTH_FAILURE', 'SECURITY', cleanEmail, 'Failed authorization attempt from terminal.');
-      throw new Error('Access Denied: Invalid transmission credentials or unlisted operator.');
+      throw new Error('Firebase is not configured. Authentication unavailable.');
     }
 
-    // Check user active status in store
-    const users = store.getUsers();
-    const userRecord = users.find((u) => u.email.toLowerCase() === cleanEmail);
-    if (userRecord && userRecord.active === false) {
-      setLoading(false);
-      store.logAudit('AUTH_BLOCKED', 'SECURITY', cleanEmail, 'Attempted login by deactivated account.');
-      throw new Error('Operator account has been suspended by the Director.');
-    }
-
-    resetRateLimit('admin_login');
-
-    const sessionPayload = {
-      id: userRecord?.id || `usr-${Date.now()}`,
-      email: cleanEmail,
-      name: localCred.name,
-      role: userRecord?.role || localCred.role,
-      title: localCred.title,
-      sessionIssued: new Date().toISOString(),
-      authProvider: 'offline-enclave'
-    };
-
-    setCurrentUser(sessionPayload);
     try {
-      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionPayload));
-    } catch (e) {
-      console.error('[Aarkonam Auth] Session storage error:', e);
-    }
+      const credential = await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+      const fbUser = credential.user;
 
-    store.logAudit(
-      'AUTH_SUCCESS',
-      'SECURITY',
-      cleanEmail,
-      `Operator ${localCred.name} (${sessionPayload.role}) authenticated via offline cryptographic enclave.`,
-      localCred.name
-    );
-    setLoading(false);
-    return sessionPayload;
+      let roleData;
+      try {
+        roleData = await resolveRoleDocument(fbUser.uid);
+      } catch (roleErr) {
+        console.error('[Aarkonam Auth] Failed to read adminRoles document:', roleErr);
+        await signOut(auth).catch(() => {});
+        // Deny access on any role-read failure. Never fall back to a local/demo
+        // login. Include actionable context about the cause (connectivity vs permission).
+        const isConnectivity =
+          (roleErr.message && roleErr.message.includes('offline')) ||
+          (roleErr.message && roleErr.message.includes('unavailable'));
+        const hint = isConnectivity
+          ? 'The Firestore backend is unreachable (client offline). If using the local emulator, start it with `npx firebase emulators:start --only firestore,auth` and set VITE_USE_EMULATOR=true in .env.development.'
+          : 'The Firestore role document could not be read (permission or data error).';
+        throw new Error('Firestore clearance verification failed: ' + (roleErr.message || 'permission denied') + ' \n' + hint, { cause: roleErr });
+      }
+
+      const { role, active } = roleData;
+
+      if (!role || !VALID_ROLES.includes(role)) {
+        await signOut(auth).catch(() => {});
+        setLoading(false);
+        throw new Error(
+          `Access Denied: Account (${fbUser.email}) does not have an active role in Firestore adminRoles/${fbUser.uid}.`
+        );
+      }
+
+      if (!active) {
+        await signOut(auth).catch(() => {});
+        setLoading(false);
+        throw new Error('Operator account has been deactivated by the Director.');
+      }
+
+      resetRateLimit('admin_login');
+
+      const sessionPayload = buildSessionPayload(fbUser, role);
+      setCurrentUser(sessionPayload);
+      setLoading(false);
+      return sessionPayload;
+    } catch (err) {
+      setLoading(false);
+      console.error('[Aarkonam Auth] Authentication rejected:', err?.code, err?.message, err);
+
+      if (
+        err?.message &&
+        (err.message.startsWith('Access Denied') ||
+          err.message.includes('Director') ||
+          err.message.includes('clearance verification') ||
+          err.message.includes('locked'))
+      ) {
+        throw err;
+      }
+
+      if (
+        err?.code === 'auth/invalid-credential' ||
+        err?.code === 'auth/user-not-found' ||
+        err?.code === 'auth/wrong-password' ||
+        err?.code === 'auth/invalid-email'
+      ) {
+        throw new Error('Transmission clearance rejected: Invalid operator email or passkey.', { cause: err });
+      }
+      if (err?.code === 'auth/operation-not-allowed') {
+        throw new Error('Transmission clearance rejected: Email/Password sign-in is disabled in Firebase Console.', { cause: err });
+      }
+      if (err?.code === 'auth/too-many-requests') {
+        throw new Error('Terminal locked due to excessive failed attempts. Please wait a few moments.', { cause: err });
+      }
+      if (err?.code === 'auth/network-request-failed') {
+        throw new Error('Transmission failed: Unable to connect to Firebase authentication network.', { cause: err });
+      }
+
+      throw new Error(`Transmission clearance rejected: ${err?.message || 'Verify your credentials and try again.'}`, { cause: err });
+    }
   }, []);
 
   const logout = useCallback(async () => {
-    if (currentUser) {
-      store.logAudit(
-        'AUTH_LOGOUT',
-        'SECURITY',
-        currentUser.email,
-        `Operator ${currentUser.name} disconnected terminal session.`,
-        currentUser.name
-      );
+    if (import.meta.env.DEV) {
+      try {
+        sessionStorage.removeItem('ark_dev_session');
+      } catch {}
     }
     if (auth && isFirebaseConfigured) {
       try {
@@ -412,12 +304,10 @@ export function AdminAuthProvider({ children }) {
       }
     }
     setCurrentUser(null);
-    try {
-      sessionStorage.removeItem(SESSION_STORAGE_KEY);
-    } catch {}
-  }, [currentUser]);
+  }, []);
 
-  // Role-Based Authorization Policy (RBAC)
+  // Role-Based Authorization Policy (RBAC) — role is always the validated
+  // Firestore adminRoles/{uid} role for the authenticated Firebase user.
   const can = useCallback(
     (action) => {
       if (!currentUser) return false;
@@ -456,22 +346,21 @@ export function AdminAuthProvider({ children }) {
     [currentUser]
   );
 
-  return (
-    <AdminAuthContext.Provider
-      value={{
-        user: currentUser,
-        isAuthenticated: Boolean(currentUser),
-        role: currentUser?.role || 'anonymous',
-        authReady,
-        can,
-        login,
-        logout,
-        loading
-      }}
-    >
-      {children}
-    </AdminAuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user: currentUser,
+      isAuthenticated: Boolean(currentUser),
+      role: currentUser?.role || 'anonymous',
+      authReady,
+      can,
+      login,
+      logout,
+      loading
+    }),
+    [currentUser, authReady, can, login, logout, loading]
   );
+
+  return <AdminAuthContext.Provider value={value}>{children}</AdminAuthContext.Provider>;
 }
 
 export function useAdminAuth() {

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { store, subscribeToStore, isValidHttpUrl } from '../../services/storeService';
+import { store, subscribeToStore, isValidHttpUrl, fetchAdminGames } from '../../services/storeService';
 import { useRouter } from '../../context/RouterContext';
 
 export default function AdminGames() {
@@ -17,6 +17,11 @@ export default function AdminGames() {
 
   const loadData = () => {
     setGames(store.getGames());
+    fetchAdminGames().then((liveGames) => {
+      if (liveGames && liveGames.length > 0) {
+        setGames(liveGames);
+      }
+    });
   };
 
   useEffect(() => {

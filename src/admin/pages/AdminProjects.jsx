@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { store, subscribeToStore, isValidHttpUrl } from '../../services/storeService';
+import { store, subscribeToStore, isValidHttpUrl, fetchAdminProjects } from '../../services/storeService';
 import { useRouter } from '../../context/RouterContext';
 
 export default function AdminProjects() {
@@ -17,6 +17,11 @@ export default function AdminProjects() {
 
   const loadData = () => {
     setProjects(store.getProjects());
+    fetchAdminProjects().then((liveProjects) => {
+      if (liveProjects && liveProjects.length > 0) {
+        setProjects(liveProjects);
+      }
+    });
   };
 
   useEffect(() => {

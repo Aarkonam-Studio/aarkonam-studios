@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { store, subscribeToStore } from '../../services/storeService';
+import { store, subscribeToStore, fetchAdminEnquiries } from '../../services/storeService';
 
 export default function AdminEnquiries() {
   const { can, user } = useAdminAuth();
@@ -16,6 +16,11 @@ export default function AdminEnquiries() {
 
   const loadData = () => {
     setEnquiries(store.getEnquiries());
+    fetchAdminEnquiries().then((live) => {
+      if (live && live.length > 0) {
+        setEnquiries(live);
+      }
+    });
   };
 
   useEffect(() => {

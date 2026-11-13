@@ -3,19 +3,65 @@ import Navigation from '../components/Navigation';
 import Footer from '../components/Footer';
 import SectionHeader from '../components/SectionHeader';
 import GameCard from '../components/GameCard';
-import { store, subscribeToStore } from '../services/storeService';
+import { fetchPublishedGames, subscribeToStore } from '../services/storeService';
 import { Link, useRouter } from '../context/RouterContext';
 
 export default function Games() {
   const { navigate } = useRouter();
-  const [games, setGames] = useState(() => store.getPublishedGames());
+  const [state, setState] = useState({ status: 'loading', data: [] });
 
   useEffect(() => {
-    const unsub = subscribeToStore(() => {
-      setGames(store.getPublishedGames());
-    });
-    return () => unsub();
+    let cancelled = false;
+    const load = () => {
+      fetchPublishedGames().then((res) => {
+        if (!cancelled) setState(res);
+      });
+    };
+    load();
+    const unsub = subscribeToStore(load);
+    return () => {
+      cancelled = true;
+      unsub();
+    };
   }, []);
+
+  if (state.status === 'loading') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ padding: '6rem 1.5rem', textAlign: 'center' }}>
+            <span className="hud-tag gold">TELEMETRY SYNC // LOADING</span>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="page-container">
+        <Navigation />
+        <div className="ambient-grain" aria-hidden="true" />
+        <div className="ambient-vignette" aria-hidden="true" />
+        <main id="main-content" className="main-content" tabIndex="-1">
+          <div className="content-wrapper" style={{ textAlign: 'center', padding: '6rem 1.5rem' }}>
+            <span className="hud-tag gold">TELEMETRY ERROR // UNAVAILABLE</span>
+            <p style={{ color: 'var(--silver)', marginTop: '1rem' }}>
+              Unable to load the realm archive. Please retry shortly.
+            </p>
+            <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
+              ↻ RETRY SYNC
+            </button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const games = state.data || [];
 
   // Featured flagship game
   const featuredGame = games.find((g) => g.featured) || games[0];
@@ -112,6 +158,12 @@ export default function Games() {
                 />
               ))}
             </div>
+
+            {games.length === 0 && (
+              <div className="empty-filter-state">
+                <p className="hud-font">NO PUBLISHED REALMS CURRENTLY REGISTERED.</p>
+              </div>
+            )}
           </section>
 
           {/* Disclaimer & Integrity Note */}

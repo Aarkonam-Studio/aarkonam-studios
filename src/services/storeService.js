@@ -2,6 +2,8 @@ import { gamesData } from '../data/games';
 import { projectsData } from '../data/projects';
 import { teamMembers } from '../data/team';
 import { sanitizePlainText } from './securityService.js';
+import { db, isFirebaseConfigured } from './firebase';
+import { collection, doc, getDoc, getDocs, query, where, setDoc, deleteDoc } from 'firebase/firestore';
 
 export function isValidHttpUrl(string) {
   if (!string || typeof string !== 'string') return false;
@@ -48,6 +50,25 @@ export function normalizeProject(p) {
     category: p.category || 'SYSTEMS & SOFTWARE',
     status: p.status || 'Active'
   };
+}
+
+async function persistToFirestore(collName, docId, data) {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    // Upsert by document ID: re-saving a record never creates a duplicate.
+    await setDoc(doc(db, collName, docId), data, { merge: true });
+  } catch (err) {
+    console.warn(`[Aarkonam Store] Firestore write failed for ${collName}/${docId}:`, err?.message || err);
+  }
+}
+
+async function removeFromFirestore(collName, docId) {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await deleteDoc(doc(db, collName, docId));
+  } catch (err) {
+    console.warn(`[Aarkonam Store] Firestore delete failed for ${collName}/${docId}:`, err?.message || err);
+  }
 }
 
 const STORAGE_KEY_PREFIX = 'ark_cms_';
@@ -417,11 +438,13 @@ export const store = {
       games.unshift(updated);
     }
     setStored('games', games);
+    persistToFirestore('games', updated.id, updated);
     return updated;
   },
   deleteGame(id) {
     const games = this.getGames().filter((g) => g.id !== id);
     setStored('games', games);
+    removeFromFirestore('games', id);
   },
 
   // Projects
@@ -460,11 +483,13 @@ export const store = {
       projects.unshift(updated);
     }
     setStored('projects', projects);
+    persistToFirestore('projects', updated.id, updated);
     return updated;
   },
   deleteProject(id) {
     const projects = this.getProjects().filter((p) => p.id !== id);
     setStored('projects', projects);
+    removeFromFirestore('projects', id);
   },
 
   // Team
@@ -488,11 +513,13 @@ export const store = {
       team.push(updated);
     }
     setStored('team', team);
+    persistToFirestore('teamMembers', updated.id, updated);
     return updated;
   },
   deleteTeamMember(id) {
     const team = this.getTeam().filter((t) => t.id !== id);
     setStored('team', team);
+    removeFromFirestore('teamMembers', id);
   },
 
   // Enquiries
@@ -511,6 +538,7 @@ export const store = {
     enquiries.unshift(newRecord);
     setStored('enquiries', enquiries);
     this.logAudit('ENQUIRY_RECEIVED', 'ENQUIRY', newRecord.id, `Inquiry from ${newRecord.name} (${newRecord.email})`);
+    persistToFirestore('enquiries', newRecord.id, newRecord);
     return newRecord;
   },
   updateEnquiryEmailStatus(id, emailStatus, emailMetadata = null) {
@@ -523,6 +551,7 @@ export const store = {
     }
     target.updatedAt = new Date().toISOString();
     setStored('enquiries', enquiries);
+    persistToFirestore('enquiries', target.id, target);
     return target;
   },
   updateEnquiryStatus(id, status, newNote) {
@@ -537,12 +566,14 @@ export const store = {
     }
     setStored('enquiries', enquiries);
     this.logAudit('ENQUIRY_STATUS_CHANGE', 'ENQUIRY', id, `Status updated to ${status}`);
+    persistToFirestore('enquiries', target.id, target);
     return target;
   },
   deleteEnquiry(id) {
     const enquiries = this.getEnquiries().filter((e) => e.id !== id);
     setStored('enquiries', enquiries);
     this.logAudit('ENQUIRY_DELETED', 'ENQUIRY', id, 'Inquiry record permanently purged.');
+    removeFromFirestore('enquiries', id);
   },
 
   // Media Library
@@ -576,6 +607,7 @@ export const store = {
     const updated = { ...current, ...data, updatedAt: new Date().toISOString() };
     setStored('homepage', updated);
     this.logAudit('HOMEPAGE_UPDATE', 'HOMEPAGE', 'root', 'Homepage terminal content modified.');
+    persistToFirestore('siteSettings', 'homepage', updated);
     return updated;
   },
 
@@ -588,6 +620,7 @@ export const store = {
     const updated = { ...current, ...data, updatedAt: new Date().toISOString() };
     setStored('contact', updated);
     this.logAudit('CONTACT_INFO_UPDATE', 'CONTACT', 'directives', 'Public contact details updated.');
+    persistToFirestore('siteSettings', 'contact', updated);
     return updated;
   },
 
@@ -600,6 +633,7 @@ export const store = {
     const updated = { ...current, ...data, updatedAt: new Date().toISOString() };
     setStored('seo', updated);
     this.logAudit('SEO_UPDATE', 'SEO', 'metadata', 'Site-wide SEO & meta directives updated.');
+    persistToFirestore('siteSettings', 'seo', updated);
     return updated;
   },
 
@@ -627,12 +661,14 @@ export const store = {
     }
     setStored('announcements', list);
     this.logAudit('ANNOUNCEMENT_SAVE', 'ANNOUNCEMENT', updated.id, `Saved announcement: ${updated.title}`);
+    persistToFirestore('announcements', updated.id, updated);
     return updated;
   },
   deleteAnnouncement(id) {
     const list = this.getAnnouncements().filter((a) => a.id !== id);
     setStored('announcements', list);
     this.logAudit('ANNOUNCEMENT_DELETE', 'ANNOUNCEMENT', id, 'Announcement record removed.');
+    removeFromFirestore('announcements', id);
   },
 
   // Users & Roles
@@ -657,12 +693,22 @@ export const store = {
       }
       users[index] = updated;
     } else {
-      updated.id = `usr-${Date.now()}`;
+      updated.id = user.id || `usr-${Date.now()}`;
       updated.createdAt = new Date().toISOString();
       users.push(updated);
     }
     setStored('users', users);
     this.logAudit('USER_UPDATE', 'USER', updated.email, `User profile/role updated to ${updated.role}`);
+    const roleUid = updated.uid || updated.id;
+    if (roleUid && !roleUid.startsWith('usr-')) {
+      persistToFirestore('adminRoles', roleUid, {
+        role: updated.role,
+        active: updated.active !== false,
+        email: updated.email,
+        name: updated.name,
+        title: updated.title
+      });
+    }
     return updated;
   },
   deleteUser(id) {
@@ -678,6 +724,10 @@ export const store = {
     const filtered = users.filter((u) => u.id !== id);
     setStored('users', filtered);
     this.logAudit('USER_DELETE', 'USER', id, `User account ${target.email} purged.`);
+    const roleUid = target.uid || target.id;
+    if (roleUid && !roleUid.startsWith('usr-')) {
+      removeFromFirestore('adminRoles', roleUid);
+    }
   },
 
   // Audit Logs
@@ -698,9 +748,205 @@ export const store = {
     logs.unshift(logEntry);
     if (logs.length > 250) logs.length = 250; // Cap log length
     setStored('auditLogs', logs);
+    persistToFirestore('auditLogs', logEntry.id, logEntry);
     return logEntry;
   },
   clearAuditLogs() {
     setStored('auditLogs', []);
   }
 };
+
+// -----------------------------------------------------------------------------
+// FIRESTORE READS (public detail pages)
+// -----------------------------------------------------------------------------
+
+/**
+ * Read a single document from Firestore by document ID or slug.
+ * Returns { status: 'ok' | 'not-found' | 'error' | 'unavailable', data, error }.
+ * A genuine read failure returns status 'error' — never a silently empty result.
+ */
+async function fetchFromFirestore(collName, { id, slug } = {}) {
+  if (!isFirebaseConfigured || !db) {
+    return { status: 'unavailable', data: null };
+  }
+
+  try {
+    // 1. Try document ID first.
+    if (id) {
+      const snap = await getDoc(doc(db, collName, id));
+      if (snap.exists()) {
+        return { status: 'ok', data: { id: snap.id, ...snap.data() } };
+      }
+    }
+
+    // 2. Then try slug field query (slugs are not assumed to equal doc IDs).
+    if (slug) {
+      const q = query(collection(db, collName), where('slug', '==', slug));
+      const qs = await getDocs(q);
+      if (!qs.empty) {
+        const d = qs.docs[0];
+        return { status: 'ok', data: { id: d.id, ...d.data() } };
+      }
+    }
+
+    return { status: 'not-found', data: null };
+  } catch (err) {
+    console.error(`[Aarkonam Store] Firestore read failed for ${collName}:`, err?.message || err);
+    return { status: 'error', data: null, error: err };
+  }
+}
+
+/**
+ * Fetch one game for the public detail page. Checks Firestore first for newer
+ * content, and falls back to local seed data if not found or unavailable.
+ */
+export async function fetchGame(params) {
+  const res = await fetchFromFirestore('games', params);
+  // Firestore success or a hard read failure are returned as-is. Seed fallback
+  // is only used when the record is absent from Firestore ('not-found') or when
+  // Firestore is genuinely unavailable ('unavailable') — never to mask an error.
+  if (res.status === 'ok' || res.status === 'error') {
+    return res;
+  }
+  const seed = store.getGameByIdOrSlug(params?.id || params?.slug);
+  if (seed) {
+    return { status: 'ok', data: seed };
+  }
+  return res;
+}
+
+/**
+ * Fetch one project for the public detail page. Checks Firestore first for newer
+ * content, and falls back to local seed data if not found or unavailable.
+ */
+export async function fetchProject(params) {
+  const res = await fetchFromFirestore('projects', params);
+  // Same policy as fetchGame.
+  if (res.status === 'ok' || res.status === 'error') {
+    return res;
+  }
+  const seed = store.getProjectByIdOrSlug(params?.id || params?.slug);
+  if (seed) {
+    return { status: 'ok', data: seed };
+  }
+  return res;
+}
+
+/**
+ * Fetch all published documents of a collection for a public listing.
+ * Returns { status: 'ok' | 'error' | 'unavailable', data, error }.
+ * A genuine read failure returns 'error' — never a silently empty result.
+ */
+async function fetchPublishedFromFirestore(collName, normalize) {
+  if (!isFirebaseConfigured || !db) {
+    return { status: 'unavailable', data: null };
+  }
+
+  try {
+    const q = query(collection(db, collName), where('published', '==', true));
+    const qs = await getDocs(q);
+    const items = qs.docs.map((d) => normalize({ id: d.id, ...d.data() })).filter(Boolean);
+    return { status: 'ok', data: items };
+  } catch (err) {
+    console.error(`[Aarkonam Store] Firestore published read failed for ${collName}:`, err?.message || err);
+    return { status: 'error', data: null, error: err };
+  }
+}
+
+/**
+ * Fetch published games for the public Games listing.
+ * Uses live Firestore records when available; falls back to local seed data
+ * when Firestore is unseeded, offline, or unavailable.
+ */
+export async function fetchPublishedGames() {
+  const res = await fetchPublishedFromFirestore('games', normalizeGame);
+  // Fall back to local seed data ONLY when Firestore is genuinely unavailable
+  // (not configured / operating offline). A successful Firestore read that
+  // returns zero rows is a legitimate empty state, and a failed read must be
+  // surfaced as an error — never masked by stale seed data.
+  if (res.status === 'unavailable') {
+    return { status: 'ok', data: store.getPublishedGames() };
+  }
+  return res;
+}
+
+/**
+ * Fetch published projects for the public Projects listing.
+ */
+export async function fetchPublishedProjects() {
+  const res = await fetchPublishedFromFirestore('projects', normalizeProject);
+  // Same policy as fetchPublishedGames: seed fallback only on 'unavailable'.
+  if (res.status === 'unavailable') {
+    return { status: 'ok', data: store.getPublishedProjects() };
+  }
+  return res;
+}
+
+/**
+ * Fetch all games for Admin Management.
+ */
+export async function fetchAdminGames() {
+  if (!isFirebaseConfigured || !db) return store.getGames();
+  try {
+    const qs = await getDocs(collection(db, 'games'));
+    if (!qs.empty) {
+      return qs.docs.map((d) => normalizeGame({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[Aarkonam Store] Admin fetch games failed:', err?.message || err);
+  }
+  return store.getGames();
+}
+
+/**
+ * Fetch all projects for Admin Management.
+ */
+export async function fetchAdminProjects() {
+  if (!isFirebaseConfigured || !db) return store.getProjects();
+  try {
+    const qs = await getDocs(collection(db, 'projects'));
+    if (!qs.empty) {
+      return qs.docs.map((d) => normalizeProject({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[Aarkonam Store] Admin fetch projects failed:', err?.message || err);
+  }
+  return store.getProjects();
+}
+
+/**
+ * Fetch all enquiries for Admin Management.
+ */
+export async function fetchAdminEnquiries() {
+  if (!isFirebaseConfigured || !db) return store.getEnquiries();
+  try {
+    const qs = await getDocs(collection(db, 'enquiries'));
+    if (!qs.empty) {
+      return qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[Aarkonam Store] Admin fetch enquiries failed:', err?.message || err);
+  }
+  return store.getEnquiries();
+}
+
+/**
+ * Fetch all administrator roles for Owner Management.
+ */
+export async function fetchAdminRoles() {
+  if (!isFirebaseConfigured || !db) return store.getUsers();
+  try {
+    const qs = await getDocs(collection(db, 'adminRoles'));
+    if (!qs.empty) {
+      return qs.docs.map((d) => ({
+        id: d.id,
+        uid: d.id,
+        ...d.data()
+      }));
+    }
+  } catch (err) {
+    console.warn('[Aarkonam Store] Admin fetch roles failed:', err?.message || err);
+  }
+  return store.getUsers();
+}
+

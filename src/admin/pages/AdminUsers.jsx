@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import AdminLayout from '../layouts/AdminLayout';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { store, subscribeToStore } from '../../services/storeService';
+import { store, subscribeToStore, fetchAdminRoles } from '../../services/storeService';
 
 export default function AdminUsers() {
   const { can, user } = useAdminAuth();
@@ -14,6 +14,11 @@ export default function AdminUsers() {
 
   const loadData = () => {
     setUsers(store.getUsers());
+    fetchAdminRoles().then((liveRoles) => {
+      if (liveRoles && liveRoles.length > 0) {
+        setUsers(liveRoles);
+      }
+    });
   };
 
   useEffect(() => {
@@ -219,6 +224,17 @@ export default function AdminUsers() {
                   required
                   value={editingUser.email}
                   onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                  className="form-input"
+                />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '1.25rem' }}>
+                <label className="form-label hud-font">FIREBASE AUTH UID (REQUIRED FOR CLOUD RBAC)</label>
+                <input
+                  type="text"
+                  value={editingUser.uid || ''}
+                  placeholder="e.g. 5Hk9wX... (from Firebase Authentication console)"
+                  onChange={(e) => setEditingUser({ ...editingUser, uid: e.target.value.trim() })}
                   className="form-input"
                 />
               </div>

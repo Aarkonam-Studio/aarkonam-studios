@@ -9,8 +9,8 @@
  */
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
@@ -44,6 +44,16 @@ if (isFirebaseConfigured) {
     auth = getAuth(app);
     db = getFirestore(app);
     storage = getStorage(app);
+
+    // Development-only: optionally bind to the LOCAL Firebase Emulators so the
+    // app can run fully against emulator (firestore:8080, auth:9099).
+    // Gated behind VITE_USE_EMULATOR=true AND import.meta.env.DEV so production
+    // builds NEVER connect to the emulators.
+    if (import.meta.env.DEV && env.VITE_USE_EMULATOR === 'true') {
+      connectFirestoreEmulator(db, '127.0.0.1', 8080);
+      connectAuthEmulator(auth, 'http://127.0.0.1:9099');
+      console.info('[Aarkonam Firebase] Connected to LOCAL Firebase Emulators (firestore:8080, auth:9099).');
+    }
   } catch (err) {
     console.warn('[Aarkonam Firebase] Failed to initialize Firebase client:', err);
     app = null;
