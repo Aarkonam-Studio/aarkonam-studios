@@ -27,6 +27,14 @@ export default function Projects() {
     };
   }, []);
 
+  const projects = state.data || [];
+
+  // Filter projects by active category tab (hook placed before early returns to preserve hook ordering across renders)
+  const filteredProjects = useMemo(() => {
+    if (activeCategory === 'ALL') return projects;
+    return projects.filter((p) => p.category === activeCategory);
+  }, [projects, activeCategory]);
+
   if (state.status === 'loading') {
     return (
       <div className="page-container">
@@ -62,14 +70,6 @@ export default function Projects() {
       </div>
     );
   }
-
-  const projects = state.data || [];
-
-  // Filter projects by active category tab
-  const filteredProjects = useMemo(() => {
-    if (activeCategory === 'ALL') return projects;
-    return projects.filter((p) => p.category === activeCategory);
-  }, [projects, activeCategory]);
 
   const featuredProject = projects.find((p) => p.featured) || projects[0];
 
