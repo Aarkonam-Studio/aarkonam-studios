@@ -6,8 +6,13 @@ import { ADMIN_BASE_PATH } from '../../config/adminConfig';
 import '../styles/admin.css';
 
 export default function AdminLogin() {
-  const { login, isAuthenticated, loading, authReady } = useAdminAuth();
+  const { login, isAuthenticated, loading, authReady, isFirebaseConfigured } = useAdminAuth();
   const { navigate } = useRouter();
+
+  const isLocal =
+    Boolean(import.meta.env.DEV) ||
+    (typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -81,6 +86,19 @@ export default function AdminLogin() {
           <div className="login-alert-box" role="alert">
             <span className="alert-x">⚠</span>
             <span>{error}</span>
+          </div>
+        )}
+
+        {!isFirebaseConfigured && !isLocal && !error && (
+          <div
+            className="login-alert-box"
+            role="status"
+            style={{ borderColor: 'var(--gold, #c5a059)', backgroundColor: 'rgba(197, 160, 89, 0.08)' }}
+          >
+            <span className="alert-x" style={{ color: 'var(--gold, #c5a059)' }}>ℹ</span>
+            <span style={{ fontSize: '0.8125rem', lineHeight: '1.4' }}>
+              <strong>Deployment Notice:</strong> Firebase credentials (<code>VITE_FIREBASE_*</code>) are not configured in this deployment environment. Add them in Vercel Project Settings &gt; Environment Variables.
+            </span>
           </div>
         )}
 

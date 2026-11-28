@@ -235,7 +235,9 @@ export function AdminAuthProvider({ children }) {
     // In production builds (or when not using dev credentials), Firebase Authentication is required.
     if (!auth || !isFirebaseConfigured) {
       setLoading(false);
-      throw new Error('Firebase is not configured. Authentication unavailable.');
+      throw new Error(
+        'Firebase is not configured on this deployment. Please add the VITE_FIREBASE_* environment variables in your Vercel Project Settings (Settings > Environment Variables) and redeploy.'
+      );
     }
 
     try {
@@ -380,7 +382,8 @@ export function AdminAuthProvider({ children }) {
       can,
       login,
       logout,
-      loading
+      loading,
+      isFirebaseConfigured
     }),
     [currentUser, authReady, can, login, logout, loading]
   );
