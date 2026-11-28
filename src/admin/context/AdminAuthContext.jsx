@@ -3,6 +3,7 @@ import { auth, db, isFirebaseConfigured } from '../../services/firebase';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { checkRateLimit, resetRateLimit, sanitizePlainText, verifyPassword } from '../../services/securityService';
+import { store } from '../../services/storeService';
 
 const AdminAuthContext = createContext(null);
 
@@ -66,13 +67,29 @@ function getRoleTitle(role) {
 async function resolveRoleDocument(uid) {
   if (!db) return { role: null, active: false };
   const roleRef = doc(db, 'adminRoles', uid);
-  const roleSnap = await getDoc(roleRef);
-  if (!roleSnap.exists()) return { role: null, active: false };
-  const data = roleSnap.data();
-  return {
-    role: data?.role ?? null,
-    active: data?.active === true
-  };
+  try {
+    const roleSnap = await getDoc(roleRef);
+    if (!roleSnap.exists()) return { role: null, active: false };
+    const data = roleSnap.data();
+    return {
+      role: data?.role ?? null,
+      active: data?.active === true
+    };
+  } catch (err) {
+    // In development mode, if offline or network stream blocked, fall back to matching local store user
+    if (import.meta.env.DEV && (err?.message?.includes('offline') || err?.code === 'unavailable')) {
+      console.warn('[Aarkonam Auth] Firestore offline in development mode. Falling back to local store registry.');
+      const localUsers = store.getUsers();
+      const matched = localUsers.find((u) => u.uid === uid || u.id === uid);
+      if (matched && VALID_ROLES.includes(matched.role)) {
+        return {
+          role: matched.role,
+          active: matched.active !== false
+        };
+      }
+    }
+    throw err;
+  }
 }
 
 function buildSessionPayload(firebaseUser, role) {
@@ -93,11 +110,16 @@ export function AdminAuthProvider({ children }) {
   const [loading, setLoading] = useState(false);
 
   // Session restoration derives from Firebase Auth in production,
-  // and supports offline session restoration in development mode.
+  // and supports offline session restoration in local environments.
   useEffect(() => {
     let isMounted = true;
 
-    if (import.meta.env.DEV) {
+    const isLocal =
+      import.meta.env.DEV ||
+      (typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+
+    if (isLocal) {
       try {
         const storedDev = sessionStorage.getItem('ark_dev_session');
         if (storedDev) {
@@ -178,9 +200,14 @@ export function AdminAuthProvider({ children }) {
       );
     }
 
-    // In local development builds only (import.meta.env.DEV):
+    // In local environments (import.meta.env.DEV or localhost):
     // Allow built-in developer accounts for offline local testing.
-    if (import.meta.env.DEV) {
+    const isLocal =
+      import.meta.env.DEV ||
+      (typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
+
+    if (isLocal) {
       const devCred = DEV_CREDENTIALS[cleanEmail];
       if (devCred) {
         const isDevValid = await verifyPassword(cleanPassword, devCred.salt, devCred.passwordHash);
@@ -227,7 +254,7 @@ export function AdminAuthProvider({ children }) {
           (roleErr.message && roleErr.message.includes('offline')) ||
           (roleErr.message && roleErr.message.includes('unavailable'));
         const hint = isConnectivity
-          ? 'The Firestore backend is unreachable (client offline). If using the local emulator, start it with `npx firebase emulators:start --only firestore,auth` and set VITE_USE_EMULATOR=true in .env.development.'
+          ? 'The Firestore backend is unreachable (client offline). Disable ad-blockers (uBlock, Brave Shields) on localhost, check your internet connection, or log in with the built-in development credentials (director@aarkonam.internal).'
           : 'The Firestore role document could not be read (permission or data error).';
         throw new Error('Firestore clearance verification failed: ' + (roleErr.message || 'permission denied') + ' \n' + hint, { cause: roleErr });
       }
@@ -291,11 +318,9 @@ export function AdminAuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    if (import.meta.env.DEV) {
-      try {
-        sessionStorage.removeItem('ark_dev_session');
-      } catch {}
-    }
+    try {
+      sessionStorage.removeItem('ark_dev_session');
+    } catch {}
     if (auth && isFirebaseConfigured) {
       try {
         await signOut(auth);

@@ -10,7 +10,7 @@
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
@@ -40,9 +40,18 @@ let storage = null;
 
 if (isFirebaseConfigured) {
   try {
-    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    if (getApps().length > 0) {
+      app = getApp();
+      db = getFirestore(app);
+    } else {
+      app = initializeApp(firebaseConfig);
+      // Enable auto-detect long polling so that restrictive networks, localhost proxies,
+      // and browser privacy shields do not block the connection with "client is offline".
+      db = initializeFirestore(app, {
+        experimentalAutoDetectLongPolling: true
+      });
+    }
     auth = getAuth(app);
-    db = getFirestore(app);
     storage = getStorage(app);
 
     // Development-only: optionally bind to the LOCAL Firebase Emulators so the
